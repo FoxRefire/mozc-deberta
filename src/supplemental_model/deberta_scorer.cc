@@ -266,7 +266,7 @@ class DebertaScorer::Impl {
   static bool IsParticleChar(absl::string_view ch) {
     return ch == "の" || ch == "が" || ch == "を" || ch == "に" || ch == "は" ||
            ch == "へ" || ch == "と" || ch == "も" || ch == "や" || ch == "で" ||
-           ch == "か";
+           ch == "か" || ch == "ね" || ch == "よ" || ch == "わ";
   }
 
   // Juman++ splits sahen verbs such as 帰社した into 帰社 + した.

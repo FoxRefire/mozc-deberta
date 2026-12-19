@@ -30,6 +30,7 @@
 #include "rewriter/deberta_reranker_rewriter.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <utility>
@@ -154,6 +155,144 @@ bool StartsWithExistentialIru(absl::string_view text) {
          absl::StartsWith(text, "いません") || absl::StartsWith(text, "居る") ||
          absl::StartsWith(text, "居た") || absl::StartsWith(text, "居ない") ||
          absl::StartsWith(text, "居ます");
+}
+
+bool IsKikuReading(absl::string_view key) {
+  return absl::StartsWith(key, "きい") || absl::StartsWith(key, "きく") ||
+         absl::StartsWith(key, "きか") || absl::StartsWith(key, "きけ") ||
+         absl::StartsWith(key, "きこ");
+}
+
+bool StartsWithAny(absl::string_view text,
+                   std::initializer_list<absl::string_view> prefixes) {
+  for (const absl::string_view prefix : prefixes) {
+    if (absl::StartsWith(text, prefix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsKikuRequestKey(absl::string_view key) {
+  return absl::StrContains(key, "きいてね") ||
+         absl::StrContains(key, "きいてよ") ||
+         absl::StrContains(key, "きいてください") ||
+         absl::StrContains(key, "きいてもらえ") ||
+         absl::StrContains(key, "なんでもきい");
+}
+
+int FindCandidateStartingWith(const converter::Segment& segment,
+                              absl::string_view prefix) {
+  for (int i = 0; i < static_cast<int>(segment.candidates_size()); ++i) {
+    if (absl::StartsWith(segment.candidate(i).value, prefix)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+void InsertCandidateLike(converter::Segment* segment, absl::string_view value,
+                         absl::string_view content_key,
+                         absl::string_view content_value) {
+  for (size_t i = 0; i < segment->candidates_size(); ++i) {
+    if (segment->candidate(i).value == value) {
+      return;
+    }
+  }
+  const converter::Candidate& top = segment->candidate(0);
+  converter::Candidate* candidate = segment->insert_candidate(1);
+  candidate->key = segment->key();
+  candidate->value = std::string(value);
+  candidate->content_key = std::string(content_key);
+  candidate->content_value = std::string(content_value);
+  candidate->cost = top.cost + 1;
+  candidate->wcost = candidate->cost;
+  candidate->structure_cost = 0;
+  candidate->lid = top.lid;
+  candidate->rid = top.rid;
+}
+
+std::string ConversionKeys(const converter::Segments& segments) {
+  std::string keys;
+  for (size_t i = 0; i < segments.conversion_segments_size(); ++i) {
+    absl::StrAppend(&keys, segments.conversion_segment(i).key());
+  }
+  return keys;
+}
+
+// 聞く is the request/ask verb; 効く is usually selected by a が-marked cause.
+void PreferKikuHomophones(converter::Segments* segments) {
+  const std::string all_keys = ConversionKeys(*segments);
+  const bool sentence_request = IsKikuRequestKey(all_keys);
+  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+    converter::Segment* segment = segments->mutable_conversion_segment(i);
+    if (segment->candidates_size() == 0 || !IsKikuReading(segment->key())) {
+      continue;
+    }
+    const std::string prev =
+        i == 0 ? std::string()
+               : segments->conversion_segment(i - 1).candidate(0).value;
+    const bool ga_context = absl::EndsWith(prev, "が");
+    const bool wo_context = absl::EndsWith(prev, "を");
+    const bool request =
+        sentence_request || IsKikuRequestKey(segment->key()) || wo_context;
+    const absl::string_view top = segment->candidate(0).value;
+    if (ga_context) {
+      if (StartsWithAny(top, {"聞い", "聴い", "訊い", "利い"})) {
+        const int index = FindCandidateStartingWith(*segment, "効い");
+        if (index >= 0) {
+          MoveCandidateToFront(segment, index);
+        }
+      }
+      continue;
+    }
+    if (!request) {
+      continue;
+    }
+    if (StartsWithAny(top, {"効い", "利い", "聴い", "訊い"})) {
+      const int index = FindCandidateStartingWith(*segment, "聞い");
+      if (index >= 0) {
+        MoveCandidateToFront(segment, index);
+      }
+    }
+  }
+}
+
+// Mozc segments きなんのき as 岐南の + 木, and 木何の is not a candidate.
+void PreferKinannoKi(converter::Segments* segments) {
+  const std::string all_keys = ConversionKeys(*segments);
+  if (!absl::StrContains(all_keys, "きなんのき")) {
+    return;
+  }
+  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+    converter::Segment* segment = segments->mutable_conversion_segment(i);
+    if (segment->candidates_size() == 0) {
+      continue;
+    }
+    if (segment->key() == "きなんのき") {
+      InsertCandidateLike(segment, "木何の木", "きなんのき", "木何の木");
+      const int index = FindCandidateStartingWith(*segment, "木何の木");
+      if (index >= 0) {
+        MoveCandidateToFront(segment, index);
+      }
+      continue;
+    }
+    if (segment->key() == "きなんの" &&
+        i + 1 < segments->conversion_segments_size() &&
+        segments->conversion_segment(i + 1).key() == "き") {
+      InsertCandidateLike(segment, "木何の", "きなん", "木何");
+      const int index = FindCandidateStartingWith(*segment, "木何の");
+      if (index >= 0) {
+        MoveCandidateToFront(segment, index);
+      }
+      converter::Segment* next = segments->mutable_conversion_segment(i + 1);
+      InsertCandidateLike(next, "木", "き", "木");
+      const int tree = FindCandidateStartingWith(*next, "木");
+      if (tree >= 0) {
+        MoveCandidateToFront(next, tree);
+      }
+    }
+  }
 }
 
 void PreferNiwaCounterBeforeIru(converter::Segments* segments) {
@@ -466,6 +605,8 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
   }
   // 庭がいる is ungrammatical; keep 二羽がいる even if PLL prefers 庭.
   PreferNiwaCounterBeforeIru(segments);
+  PreferKikuHomophones(segments);
+  PreferKinannoKi(segments);
   for (size_t i = 0; i < segment_count; ++i) {
     converter::Segment* segment = segments->mutable_conversion_segment(i);
     converter::Candidate* top = segment->mutable_candidate(0);
