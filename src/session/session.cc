@@ -1776,8 +1776,19 @@ bool Session::CommitInternal(commands::Command* command,
   PushUndoContext();
 
   if (context_->state() == ImeContext::COMPOSITION) {
-    context_->mutable_converter()->CommitPreedit(context_->composer(),
-                                                 command->input().context());
+    // Realtime conversion stays on the Mozc path while typing. Enter still
+    // needs one explicit conversion so DeBERTa can rerank the committed text.
+    const bool converted =
+        context_->composer().GetInputMode() == transliteration::HIRAGANA &&
+        context_->mutable_converter()->Convert(context_->composer(),
+                                               command->input().context());
+    if (converted) {
+      context_->mutable_converter()->Commit(context_->composer(),
+                                            command->input().context());
+    } else {
+      context_->mutable_converter()->CommitPreedit(context_->composer(),
+                                                   command->input().context());
+    }
   } else {  // ImeContext::CONVERSION
     context_->mutable_converter()->Commit(context_->composer(),
                                           command->input().context());

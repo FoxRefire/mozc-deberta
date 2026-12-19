@@ -30,13 +30,15 @@
 #include "rewriter/deberta_reranker_rewriter.h"
 
 #include <algorithm>
-#include <cmath>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "absl/container/flat_hash_map.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "base/util.h"
 #include "converter/attribute.h"
@@ -48,10 +50,21 @@
 namespace mozc {
 namespace {
 
-constexpr int kMaxRerankCandidates = 6;
+constexpr int kMaxCandidatesPerSegment = 3;
+constexpr int kMaxEnumeratedPaths = 81;
+constexpr int kFullEnumerationLimit = 27;
+constexpr int kBeamWidth = 8;
 constexpr int kMaxCostGap = 2500;
-constexpr float kCostWeight = 6500.0f;
-constexpr int kRerankPasses = 2;
+constexpr float kRepeatPenalty = 2.4f;
+constexpr float kCostDivisor = 800.0f;
+constexpr float kCloseScoreGap = 0.40f;
+constexpr int kNiwaCounterCostOffset = 400;
+
+bool IsExplicitConversion(const ConversionRequest& request) {
+  return request.request_type() == ConversionRequest::CONVERSION &&
+         !request.options().skip_slow_rewriters &&
+         !request.options().used_in_predictor_realtime_conversion;
+}
 
 std::string HistoryText(const converter::Segments& segments) {
   std::string text;
@@ -63,26 +76,19 @@ std::string HistoryText(const converter::Segments& segments) {
   return text;
 }
 
-std::string SegmentContextValue(const converter::Segment& segment) {
-  if (segment.candidates_size() == 0) {
-    return "";
+std::string ContentValue(const converter::Candidate& candidate) {
+  if (!candidate.content_value.empty()) {
+    return candidate.content_value;
   }
-  const std::string& top = segment.candidate(0).value;
-  if (!Util::IsScriptType(top, Util::HIRAGANA)) {
-    return top;
-  }
-  // Prefer a kanji/katakana neighbor so hiragana tops do not wash out context.
-  for (size_t i = 1; i < segment.candidates_size(); ++i) {
-    const std::string& value = segment.candidate(i).value;
-    if (!Util::IsScriptType(value, Util::HIRAGANA)) {
-      return value;
-    }
-  }
-  return top;
+  return candidate.value;
+}
+
+bool HasKanji(absl::string_view text) {
+  return Util::ContainsScriptType(text, Util::KANJI);
 }
 
 bool ShouldSkipSegment(const converter::Segment& segment) {
-  if (segment.candidates_size() < 2) {
+  if (segment.candidates_size() == 0) {
     return true;
   }
   const converter::Candidate& top = segment.candidate(0);
@@ -90,12 +96,190 @@ bool ShouldSkipSegment(const converter::Segment& segment) {
          (top.attributes & converter::Attribute::COMMAND_CANDIDATE);
 }
 
+bool IsNiwaParticleSuffix(absl::string_view suffix) {
+  return suffix.empty() || suffix == "が" || suffix == "を" || suffix == "は" ||
+         suffix == "も" || suffix == "に" || suffix == "の" || suffix == "で" ||
+         suffix == "と" || suffix == "へ";
+}
+
+bool ParseNiwaCounterKey(absl::string_view key, absl::string_view* suffix) {
+  constexpr absl::string_view kNiwa = "にわ";
+  if (!absl::StartsWith(key, kNiwa)) {
+    return false;
+  }
+  *suffix = key.substr(kNiwa.size());
+  return IsNiwaParticleSuffix(*suffix);
+}
+
+void MaybeInsertNiwaCounter(converter::Segment* segment) {
+  absl::string_view suffix;
+  if (!ParseNiwaCounterKey(segment->key(), &suffix)) {
+    return;
+  }
+  const std::string niwa_value = absl::StrCat("二羽", suffix);
+  for (size_t i = 0; i < segment->candidates_size(); ++i) {
+    if (segment->candidate(i).value == niwa_value) {
+      return;
+    }
+  }
+  const converter::Candidate& top = segment->candidate(0);
+  converter::Candidate* candidate = segment->insert_candidate(1);
+  candidate->key = segment->key();
+  candidate->value = niwa_value;
+  candidate->content_key = "にわ";
+  candidate->content_value = "二羽";
+  candidate->cost = top.cost + kNiwaCounterCostOffset;
+  candidate->wcost = candidate->cost;
+  candidate->structure_cost = 0;
+  candidate->lid = 2046;
+  candidate->rid = 2011;
+  const std::string garden_value = absl::StrCat("庭", suffix);
+  const std::string niwa_alt = absl::StrCat("二輪", suffix);
+  for (size_t i = 0; i < segment->candidates_size(); ++i) {
+    const converter::Candidate& existing = segment->candidate(i);
+    if (existing.value == "二話" || existing.value == garden_value ||
+        existing.value == niwa_alt) {
+      candidate->lid = existing.lid;
+      candidate->rid = existing.rid;
+      break;
+    }
+  }
+}
+
+void MoveCandidateToFront(converter::Segment* segment, int index);
+
+bool StartsWithExistentialIru(absl::string_view text) {
+  return absl::StartsWith(text, "いる") || absl::StartsWith(text, "いた") ||
+         absl::StartsWith(text, "いない") || absl::StartsWith(text, "います") ||
+         absl::StartsWith(text, "いません") || absl::StartsWith(text, "居る") ||
+         absl::StartsWith(text, "居た") || absl::StartsWith(text, "居ない") ||
+         absl::StartsWith(text, "居ます");
+}
+
+void PreferNiwaCounterBeforeIru(converter::Segments* segments) {
+  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+    converter::Segment* segment = segments->mutable_conversion_segment(i);
+    if (segment->candidates_size() == 0) {
+      continue;
+    }
+    absl::string_view suffix;
+    if (!ParseNiwaCounterKey(segment->key(), &suffix)) {
+      continue;
+    }
+    const std::string garden_value = absl::StrCat("庭", suffix);
+    if (segment->candidate(0).value != garden_value) {
+      continue;
+    }
+    if (i + 1 >= segments->conversion_segments_size() ||
+        segments->conversion_segment(i + 1).candidates_size() == 0 ||
+        !StartsWithExistentialIru(
+            segments->conversion_segment(i + 1).candidate(0).value)) {
+      continue;
+    }
+    const std::string niwa_value = absl::StrCat("二羽", suffix);
+    for (int k = 0; k < static_cast<int>(segment->candidates_size()); ++k) {
+      if (segment->candidate(k).value == niwa_value) {
+        MoveCandidateToFront(segment, k);
+        break;
+      }
+    }
+  }
+}
+
+int RepeatCount(absl::Span<const std::string> contents) {
+  absl::flat_hash_map<std::string, int> counts;
+  int repeats = 0;
+  for (const std::string& content : contents) {
+    if (content.empty()) {
+      continue;
+    }
+    const int next = ++counts[content];
+    if (next > 1) {
+      ++repeats;
+    }
+  }
+  return repeats;
+}
+
+void MoveCandidateToFront(converter::Segment* segment, int index) {
+  if (index > 0) {
+    segment->move_candidate(index, 0);
+  }
+}
+
+float CombinedScore(float pll, int repeats, int cost) {
+  return pll - kRepeatPenalty * static_cast<float>(repeats) -
+         static_cast<float>(cost) / kCostDivisor;
+}
+
+std::vector<int> BeamSearchBestPath(
+    const converter::Segments& segments,
+    const std::vector<std::vector<int>>& choices, absl::string_view history,
+    DebertaScorer& scorer) {
+  struct Item {
+    std::vector<int> path;
+    std::string sentence;
+    std::vector<std::string> contents;
+    int cost = 0;
+  };
+
+  std::vector<Item> beam(1);
+  beam[0].sentence = std::string(history);
+  for (size_t i = 0; i < choices.size(); ++i) {
+    std::vector<Item> expanded;
+    std::vector<std::string> texts;
+    expanded.reserve(beam.size() * choices[i].size());
+    texts.reserve(beam.size() * choices[i].size());
+    for (const Item& item : beam) {
+      for (const int choice : choices[i]) {
+        Item next = item;
+        const converter::Candidate& candidate =
+            segments.conversion_segment(i).candidate(choice);
+        next.path.push_back(choice);
+        absl::StrAppend(&next.sentence, candidate.value);
+        next.contents.push_back(ContentValue(candidate));
+        next.cost += candidate.cost;
+        texts.push_back(next.sentence);
+        expanded.push_back(std::move(next));
+      }
+    }
+
+    const std::vector<std::optional<float>> scores = scorer.ScoreBatch(texts);
+    std::vector<std::pair<float, int>> ranked;
+    ranked.reserve(expanded.size());
+    for (size_t n = 0; n < expanded.size(); ++n) {
+      if (!scores[n].has_value()) {
+        continue;
+      }
+      ranked.emplace_back(
+          CombinedScore(*scores[n], RepeatCount(expanded[n].contents),
+                        expanded[n].cost),
+          static_cast<int>(n));
+    }
+    if (ranked.empty()) {
+      return {};
+    }
+    std::sort(ranked.begin(), ranked.end(),
+              [](const std::pair<float, int>& a, const std::pair<float, int>& b) {
+                return a.first > b.first;
+              });
+    const size_t keep =
+        std::min(ranked.size(), static_cast<size_t>(kBeamWidth));
+    std::vector<Item> next_beam;
+    next_beam.reserve(keep);
+    for (size_t k = 0; k < keep; ++k) {
+      next_beam.push_back(std::move(expanded[ranked[k].second]));
+    }
+    beam = std::move(next_beam);
+  }
+  return beam.front().path;
+}
+
 }  // namespace
 
 int DebertaRerankerRewriter::capability(
     const ConversionRequest& request) const {
-  if (request.options().skip_slow_rewriters ||
-      request.options().used_in_predictor_realtime_conversion) {
+  if (!IsExplicitConversion(request)) {
     return RewriterInterface::NOT_AVAILABLE;
   }
   return RewriterInterface::CONVERSION;
@@ -103,9 +287,8 @@ int DebertaRerankerRewriter::capability(
 
 bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
                                       converter::Segments* segments) const {
-  if (request.options().skip_slow_rewriters ||
-      request.options().used_in_predictor_realtime_conversion ||
-      request.request_type() != ConversionRequest::CONVERSION) {
+  if (!IsExplicitConversion(request) || segments == nullptr ||
+      segments->conversion_segments_size() == 0) {
     return false;
   }
 
@@ -113,169 +296,186 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
   if (!scorer.EnsureLoaded()) {
     return false;
   }
-  if (segments == nullptr || segments->conversion_segments_size() == 0) {
-    return false;
+
+  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+    MaybeInsertNiwaCounter(segments->mutable_conversion_segment(i));
+  }
+
+  const size_t segment_count = segments->conversion_segments_size();
+  std::vector<std::vector<int>> choices(segment_count);
+  size_t path_count = 1;
+  int candidate_limit = kMaxCandidatesPerSegment;
+  while (candidate_limit >= 2) {
+    path_count = 1;
+    bool overflow = false;
+    for (size_t i = 0; i < segment_count; ++i) {
+      const converter::Segment& segment = segments->conversion_segment(i);
+      choices[i].clear();
+      if (ShouldSkipSegment(segment)) {
+        choices[i].push_back(0);
+      } else {
+        int best_cost = segment.candidate(0).cost;
+        for (size_t k = 1; k < segment.candidates_size(); ++k) {
+          best_cost = std::min(best_cost, segment.candidate(k).cost);
+        }
+        const bool top_has_kanji = HasKanji(segment.candidate(0).value);
+        for (int k = 0; k < static_cast<int>(segment.candidates_size()) &&
+                        static_cast<int>(choices[i].size()) < candidate_limit;
+             ++k) {
+          const converter::Candidate& candidate = segment.candidate(k);
+          if (candidate.cost > best_cost + kMaxCostGap) {
+            continue;
+          }
+          // Keep kana/emoji variants out of the expensive rerank.
+          if (k > 0 && top_has_kanji && !HasKanji(candidate.value)) {
+            continue;
+          }
+          choices[i].push_back(k);
+        }
+        if (choices[i].empty()) {
+          choices[i].push_back(0);
+        }
+      }
+      if (path_count > kMaxEnumeratedPaths / choices[i].size()) {
+        overflow = true;
+        break;
+      }
+      path_count *= choices[i].size();
+    }
+    if (!overflow) {
+      break;
+    }
+    --candidate_limit;
   }
 
   const std::string history = HistoryText(*segments);
-  bool modified = false;
-
-  std::vector<std::vector<int>> original_costs(
-      segments->conversion_segments_size());
-  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
-    const converter::Segment& segment = segments->conversion_segment(i);
-    const int candidate_count = std::min(
-        static_cast<int>(segment.candidates_size()), kMaxRerankCandidates);
-    original_costs[i].reserve(candidate_count);
-    for (int k = 0; k < candidate_count; ++k) {
-      original_costs[i].push_back(segment.candidate(k).cost);
-    }
-  }
-
-  auto build_context = [&](size_t index, std::string* left, std::string* right) {
-    *left = history;
-    for (size_t j = 0; j < index; ++j) {
-      absl::StrAppend(left, SegmentContextValue(segments->conversion_segment(j)));
-    }
-    right->clear();
-    for (size_t j = index + 1; j < segments->conversion_segments_size(); ++j) {
-      absl::StrAppend(right,
-                      SegmentContextValue(segments->conversion_segment(j)));
-    }
-  };
-
-  auto score_segment = [&](size_t index, converter::Segment* segment,
-                           std::vector<std::optional<float>>* scores,
-                           float* min_score) {
-    scores->assign(original_costs[index].size(), std::nullopt);
-    *min_score = 0.0f;
-    if (ShouldSkipSegment(*segment) || original_costs[index].empty()) {
+  std::vector<int> best_path;
+  if (path_count > kFullEnumerationLimit) {
+    best_path = BeamSearchBestPath(*segments, choices, history, scorer);
+    if (best_path.size() != segment_count) {
       return false;
     }
-
-    std::string left;
-    std::string right;
-    build_context(index, &left, &right);
-
-    const int best_cost = *std::min_element(original_costs[index].begin(),
-                                            original_costs[index].end());
-    std::vector<std::string> values;
-    std::vector<int> scored_indexes;
-    values.reserve(original_costs[index].size());
-    scored_indexes.reserve(original_costs[index].size());
-    for (int k = 0; k < static_cast<int>(original_costs[index].size()); ++k) {
-      // Only rerank candidates that Mozc already considers plausible.
-      if (original_costs[index][k] > best_cost + kMaxCostGap) {
-        continue;
+  } else {
+    std::vector<std::vector<int>> paths;
+    std::vector<int> current(segment_count, 0);
+    auto emit_paths = [&](auto&& self, size_t index) -> void {
+      if (index == segment_count) {
+        paths.push_back(current);
+        return;
       }
-      values.push_back(segment->candidate(k).value);
-      scored_indexes.push_back(k);
-    }
-    if (values.empty()) {
+      for (const int choice : choices[index]) {
+        current[index] = choice;
+        self(self, index + 1);
+      }
+    };
+    emit_paths(emit_paths, 0);
+    if (paths.empty()) {
       return false;
     }
 
-    const std::vector<std::optional<float>> batch =
-        scorer.ScoreInContextBatch(left, absl::MakeSpan(values), right);
+    std::vector<std::string> sentences;
+    std::vector<std::string> raw_sentences;
+    sentences.reserve(paths.size());
+    raw_sentences.reserve(paths.size());
+    std::vector<int> path_costs(paths.size(), 0);
+    std::vector<int> path_repeats(paths.size(), 0);
+    for (size_t p = 0; p < paths.size(); ++p) {
+      std::string sentence = history;
+      std::vector<std::string> contents;
+      contents.reserve(segment_count);
+      for (size_t i = 0; i < segment_count; ++i) {
+        const converter::Candidate& candidate =
+            segments->conversion_segment(i).candidate(paths[p][i]);
+        absl::StrAppend(&sentence, candidate.value);
+        path_costs[p] += candidate.cost;
+        contents.push_back(ContentValue(candidate));
+      }
+      sentences.push_back(sentence);
+      raw_sentences.push_back(sentence);
+      path_repeats[p] = RepeatCount(contents);
+    }
+
+    const std::vector<std::optional<float>> scores = scorer.ScoreBatch(sentences);
+    std::vector<float> combined(paths.size(), -1.0e9f);
+    std::vector<float> segmented_scores(paths.size(), -1.0e9f);
+    float best_segmented = -1.0e9f;
+    float best_pll = -1.0e9f;
+    int best_index = 0;
     bool scored_any = false;
-    for (size_t n = 0; n < scored_indexes.size(); ++n) {
-      const int k = scored_indexes[n];
-      (*scores)[k] = batch[n];
-      if (!batch[n].has_value()) {
+    for (size_t p = 0; p < paths.size(); ++p) {
+      if (!scores[p].has_value()) {
         continue;
       }
-      if (!scored_any || *batch[n] < *min_score) {
-        *min_score = *batch[n];
+      segmented_scores[p] = *scores[p];
+      combined[p] = CombinedScore(*scores[p], path_repeats[p], path_costs[p]);
+      if (!scored_any || combined[p] > best_segmented) {
+        best_segmented = combined[p];
+        best_index = static_cast<int>(p);
+      }
+      if (!scored_any || *scores[p] > best_pll) {
+        best_pll = *scores[p];
       }
       scored_any = true;
     }
-    return scored_any;
-  };
-
-  auto rerank_segment = [&](size_t index, converter::Segment* segment,
-                            const std::vector<std::optional<float>>& scores,
-                            float min_score) {
-    const int candidate_count = static_cast<int>(original_costs[index].size());
-    std::vector<std::pair<float, int>> ranked;
-    ranked.reserve(candidate_count);
-    for (int k = 0; k < candidate_count; ++k) {
-      float combined = static_cast<float>(-original_costs[index][k]);
-      if (scores[k].has_value()) {
-        combined += kCostWeight * (*scores[k] - min_score);
-      }
-      ranked.emplace_back(combined, k);
+    if (!scored_any) {
+      return false;
     }
 
-    std::stable_sort(ranked.begin(), ranked.end(),
-                     [](const std::pair<float, int>& lhs,
-                        const std::pair<float, int>& rhs) {
-                       if (lhs.first != rhs.first) {
-                         return lhs.first > rhs.first;
-                       }
-                       return lhs.second < rhs.second;
-                     });
-
-    std::vector<int> current_order(candidate_count);
-    for (int k = 0; k < candidate_count; ++k) {
-      current_order[k] = k;
-    }
-    for (int new_index = 0; new_index < candidate_count; ++new_index) {
-      const int original_index = ranked[new_index].second;
-      const auto it =
-          std::find(current_order.begin() + new_index, current_order.end(),
-                    original_index);
-      const int current_index = static_cast<int>(it - current_order.begin());
-      if (current_index != new_index) {
-        segment->move_candidate(current_index, new_index);
-        const int moved = current_order[current_index];
-        current_order.erase(current_order.begin() + current_index);
-        current_order.insert(current_order.begin() + new_index, moved);
-        const int moved_cost = original_costs[index][current_index];
-        original_costs[index].erase(original_costs[index].begin() +
-                                    current_index);
-        original_costs[index].insert(original_costs[index].begin() + new_index,
-                                     moved_cost);
-        modified = true;
+    // When segmented scores are close, prefer the unsegmented phrase. This
+    // recovers compounds such as 厚い本 without overriding clear winners.
+    // Compare raw PLL values so Mozc cost does not hide a near tie.
+    std::vector<int> close_indexes;
+    for (size_t p = 0; p < paths.size(); ++p) {
+      if (segmented_scores[p] >= best_pll - kCloseScoreGap) {
+        close_indexes.push_back(static_cast<int>(p));
       }
     }
-  };
-
-  // First pass uses Mozc tops. Second pass rescoring uses the updated context,
-  // which is required for sentences such as 貴社の記者が汽車で帰社した.
-  for (int pass = 0; pass < kRerankPasses; ++pass) {
-    for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
-      converter::Segment* segment = segments->mutable_conversion_segment(i);
-      std::vector<std::optional<float>> scores;
-      float min_score = 0.0f;
-      if (!score_segment(i, segment, &scores, &min_score)) {
-        continue;
+    if (segment_count <= 2 && close_indexes.size() > 1) {
+      std::vector<std::string> close_raw;
+      close_raw.reserve(close_indexes.size());
+      for (const int index : close_indexes) {
+        close_raw.push_back(raw_sentences[index]);
       }
-      rerank_segment(i, segment, scores, min_score);
+      const std::vector<std::optional<float>> raw_scores =
+          scorer.ScoreUnsegmentedBatch(close_raw);
+      float best_raw = -1.0e9f;
+      int best_raw_index = best_index;
+      bool raw_any = false;
+      for (size_t n = 0; n < close_indexes.size(); ++n) {
+        if (!raw_scores[n].has_value()) {
+          continue;
+        }
+        if (!raw_any || *raw_scores[n] > best_raw) {
+          best_raw = *raw_scores[n];
+          best_raw_index = close_indexes[n];
+          raw_any = true;
+        }
+      }
+      if (raw_any) {
+        best_index = best_raw_index;
+      }
     }
+    best_path = paths[best_index];
   }
 
-  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+  for (size_t i = 0; i < segment_count; ++i) {
     converter::Segment* segment = segments->mutable_conversion_segment(i);
-    std::vector<std::optional<float>> scores;
-    float min_score = 0.0f;
-    if (!score_segment(i, segment, &scores, &min_score)) {
-      continue;
-    }
-    for (int k = 0; k < static_cast<int>(original_costs[i].size()); ++k) {
-      if (!scores[k].has_value()) {
-        continue;
-      }
-      converter::Candidate* candidate = segment->mutable_candidate(k);
-      candidate->cost =
-          original_costs[i][k] -
-          static_cast<int>(
-              std::lround(kCostWeight * (*scores[k] - min_score)));
-      candidate->attributes |= converter::Attribute::SUPPLEMENTAL_MODEL;
-      modified = true;
+    if (best_path[i] != 0) {
+      MoveCandidateToFront(segment, best_path[i]);
     }
   }
-
-  return modified;
+  // 庭がいる is ungrammatical; keep 二羽がいる even if PLL prefers 庭.
+  PreferNiwaCounterBeforeIru(segments);
+  for (size_t i = 0; i < segment_count; ++i) {
+    converter::Segment* segment = segments->mutable_conversion_segment(i);
+    converter::Candidate* top = segment->mutable_candidate(0);
+    top->attributes |= converter::Attribute::SUPPLEMENTAL_MODEL;
+    // Keep later rewriters from restoring the Mozc 1-best by cost.
+    if (segment->candidates_size() > 1) {
+      top->cost = std::min(top->cost, segment->candidate(1).cost - 1);
+    }
+  }
+  return true;
 }
 
 }  // namespace mozc

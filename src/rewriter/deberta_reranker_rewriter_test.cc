@@ -78,5 +78,14 @@ TEST(DebertaRerankerRewriterTest, RealtimeConversionIsSkipped) {
   EXPECT_EQ(segment->candidate(0).value, "箸");
 }
 
+TEST(DebertaRerankerRewriterTest, SuggestionIsSkipped) {
+  DebertaRerankerRewriter rewriter;
+  ConversionRequest::Options options;
+  options.request_type = ConversionRequest::SUGGESTION;
+  const ConversionRequest request =
+      ConversionRequestBuilder().SetOptions(options).Build();
+  EXPECT_EQ(rewriter.capability(request), 0);
+}
+
 }  // namespace
 }  // namespace mozc

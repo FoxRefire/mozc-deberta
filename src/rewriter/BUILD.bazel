@@ -1531,6 +1531,7 @@ mozc_cc_library(
         "//converter:segments",
         "//request:conversion_request",
         "//supplemental_model:deberta_scorer",
+        "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/types:span",
     ],

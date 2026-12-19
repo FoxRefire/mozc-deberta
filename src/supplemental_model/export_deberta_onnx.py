@@ -28,70 +28,37 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-"""Export ku-nlp/deberta-v3-base-japanese RTD scorer to ONNX."""
+"""Export ku-nlp/deberta-v2-tiny-japanese masked-LM scorer to ONNX."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
+import onnx
 import torch
-from safetensors.torch import load_file
 from torch import nn
+from transformers import AutoModelForMaskedLM
 from transformers import AutoTokenizer
-from transformers import DebertaV2Model
 
 
-class RtdHead(nn.Module):
-  """ELECTRA-style replaced-token-detection head used by DeBERTa v3."""
+class DebertaMlmScorer(nn.Module):
 
-  def __init__(self) -> None:
+  def __init__(self, model: nn.Module) -> None:
     super().__init__()
-    self.dense = nn.Linear(768, 768)
-    self.act = nn.GELU()
-    self.layer_norm = nn.LayerNorm(768)
-    self.classifier = nn.Linear(768, 1)
-
-  def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
-    hidden_states = self.layer_norm(self.act(self.dense(hidden_states)))
-    return self.classifier(hidden_states).squeeze(-1)
-
-
-class DebertaRtdScorer(nn.Module):
-
-  def __init__(self, encoder: DebertaV2Model, head: RtdHead) -> None:
-    super().__init__()
-    self.encoder = encoder
-    self.head = head
+    self.model = model
 
   def forward(self, input_ids: torch.Tensor,
               attention_mask: torch.Tensor) -> torch.Tensor:
-    hidden_states = self.encoder(
-        input_ids=input_ids, attention_mask=attention_mask).last_hidden_state
-    return self.head(hidden_states)
-
-
-def LoadHead(model_dir: Path) -> RtdHead:
-  weights = load_file(str(model_dir / "model.safetensors"))
-  head = RtdHead()
-  head.dense.weight.data.copy_(weights["mask_predictions.dense.weight"].float())
-  head.dense.bias.data.copy_(weights["mask_predictions.dense.bias"].float())
-  head.layer_norm.weight.data.copy_(
-      weights["mask_predictions.LayerNorm.weight"].float())
-  head.layer_norm.bias.data.copy_(
-      weights["mask_predictions.LayerNorm.bias"].float())
-  head.classifier.weight.data.copy_(
-      weights["mask_predictions.classifier.weight"].float())
-  head.classifier.bias.data.copy_(
-      weights["mask_predictions.classifier.bias"].float())
-  return head
+    return self.model(
+        input_ids=input_ids, attention_mask=attention_mask).logits
 
 
 def main() -> None:
   parser = argparse.ArgumentParser()
   parser.add_argument(
       "--model_dir",
-      default=str(Path.home() / ".mozc" / "deberta-v3-base-japanese"))
+      default=str(Path.home() / ".mozc" / "deberta-v2-tiny-japanese"))
   parser.add_argument("--output", default="")
   args = parser.parse_args()
 
@@ -99,38 +66,42 @@ def main() -> None:
   output = Path(args.output) if args.output else model_dir / "model.onnx"
 
   tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
-  encoder = DebertaV2Model.from_pretrained(str(model_dir), dtype=torch.float32)
-  encoder.float()
-  encoder.eval()
-  head = LoadHead(model_dir)
-  head.eval()
-  scorer = DebertaRtdScorer(encoder, head)
+  model = AutoModelForMaskedLM.from_pretrained(
+      str(model_dir), dtype=torch.float32)
+  model.float()
+  model.eval()
+  scorer = DebertaMlmScorer(model)
   scorer.eval()
 
-  encoded = tokenizer("橋を渡る", return_tensors="pt")
+  encoded = tokenizer("橋 を 渡る", return_tensors="pt")
+  batch = torch.export.Dim("batch")
+  sequence = torch.export.Dim("sequence")
+  # The legacy tracer freezes DeBERTa v2 relative-position shapes, so the
+  # dynamo exporter is required for correct logits.
   torch.onnx.export(
       scorer,
       (encoded["input_ids"], encoded["attention_mask"]),
       str(output),
       input_names=["input_ids", "attention_mask"],
       output_names=["logits"],
-      dynamic_axes={
+      dynamic_shapes={
           "input_ids": {
-              0: "batch",
-              1: "sequence"
+              0: batch,
+              1: sequence
           },
           "attention_mask": {
-              0: "batch",
-              1: "sequence"
-          },
-          "logits": {
-              0: "batch",
-              1: "sequence"
+              0: batch,
+              1: sequence
           },
       },
-      opset_version=17,
-      dynamo=False,
+      opset_version=18,
+      dynamo=True,
   )
+  loaded = onnx.load(str(output), load_external_data=True)
+  onnx.save(loaded, str(output), save_as_external_data=False)
+  external = Path(str(output) + ".data")
+  if external.exists():
+    external.unlink()
   print(f"Wrote {output}")
 
 
