@@ -142,6 +142,9 @@ void NormalizeConfig(Config* config) {
       !config->has_use_emoji_conversion()) {
     config->set_use_emoji_conversion(true);
   }
+
+  // Keep conversion explicit: typing and Enter must not convert on their own.
+  config->set_use_realtime_conversion(false);
 }
 
 class ConfigHandlerImpl final {
