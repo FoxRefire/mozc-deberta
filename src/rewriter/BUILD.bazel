@@ -1521,6 +1521,33 @@ mozc_cc_test(
 )
 
 mozc_cc_library(
+    name = "deberta_reranker_rewriter",
+    srcs = ["deberta_reranker_rewriter.cc"],
+    hdrs = ["deberta_reranker_rewriter.h"],
+    deps = [
+        ":rewriter_interface",
+        "//base:util",
+        "//converter:attribute",
+        "//converter:segments",
+        "//request:conversion_request",
+        "//supplemental_model:deberta_scorer",
+        "@com_google_absl//absl/strings",
+    ],
+    alwayslink = 1,
+)
+
+mozc_cc_test(
+    name = "deberta_reranker_rewriter_test",
+    srcs = ["deberta_reranker_rewriter_test.cc"],
+    deps = [
+        ":deberta_reranker_rewriter",
+        "//converter:segments",
+        "//request:conversion_request",
+        "//testing:gunit_main",
+    ],
+)
+
+mozc_cc_library(
     name = "rewriter",
     srcs = [
         "rewriter.cc",
@@ -1537,6 +1564,7 @@ mozc_cc_library(
         ":command_rewriter",
         ":correction_rewriter",
         ":date_rewriter",
+        ":deberta_reranker_rewriter",
         ":dice_rewriter",
         ":emoji_rewriter",
         ":emoticon_rewriter",

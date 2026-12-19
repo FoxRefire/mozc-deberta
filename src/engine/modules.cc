@@ -58,7 +58,7 @@
 #include "engine/supplemental_model_interface.h"
 #include "prediction/suggestion_filter.h"
 #include "prediction/user_history_storage.h"
-
+#include "supplemental_model/deberta_supplemental_model.h"
 
 using ::mozc::dictionary::DictionaryImpl;
 using ::mozc::dictionary::PosGroup;
@@ -191,8 +191,8 @@ absl::Status Modules::Init(std::unique_ptr<const DataManager> data_manager) {
     static std::shared_ptr<engine::SupplementalModelInterface>
         g_supplemental_model =
             []() -> std::unique_ptr<engine::SupplementalModelInterface> {
-      DLOG(INFO) << "Placeholder of supplemental model stub is loaded";
-      return std::make_unique<engine::SupplementalModelStub>();
+      DLOG(INFO) << "Loading DeBERTa supplemental model";
+      return std::make_unique<engine::DebertaSupplementalModel>();
     }();
     supplemental_model_ = g_supplemental_model;
   }

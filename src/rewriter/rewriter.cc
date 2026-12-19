@@ -46,6 +46,7 @@
 #include "rewriter/command_rewriter.h"
 #include "rewriter/correction_rewriter.h"
 #include "rewriter/date_rewriter.h"
+#include "rewriter/deberta_reranker_rewriter.h"
 #include "rewriter/dice_rewriter.h"
 #include "rewriter/emoji_rewriter.h"
 #include "rewriter/emoticon_rewriter.h"
@@ -104,6 +105,7 @@ Rewriter::Rewriter(const engine::Modules& modules) {
       data_manager.GetCounterSuffixSortedArray(), pos_matcher));
   AddRewriter(apply_from_tuples(CollocationRewriter::Create, pos_matcher,
                                 data_manager.GetCollocationData()));
+  AddRewriter(std::make_unique<DebertaRerankerRewriter>());
   AddRewriter(std::make_unique<SingleKanjiRewriter>(pos_matcher,
                                                     single_kanji_dictionary));
   AddRewriter(std::make_unique<IvsVariantsRewriter>());

@@ -34,6 +34,22 @@ Detailed differences between Google Japanese Input and Mozc are described in [Ab
 For policies on vocabulary and conversion results, see
 [Vocabulary Policy](VOCABULARY_POLICY.md).
 
+DeBERTa reranker
+----------------
+This tree can rerank conversion candidates with
+[ku-nlp/deberta-v3-base-japanese](https://huggingface.co/ku-nlp/deberta-v3-base-japanese).
+Run `scripts/setup_deberta_reranker.sh` to download the model, export ONNX, and
+prepare ONNX Runtime / SentencePiece. The converter looks for the model in
+`$MOZC_DEBERTA_MODEL_DIR` or `~/.mozc/deberta-v3-base-japanese`. If the model is
+absent, Mozc keeps the original conversion behavior.
+
+After setup, build and run with:
+
+```
+export LD_LIBRARY_PATH="$PWD/src/supplemental_model/runtime/onnxruntime/lib:$PWD/src/supplemental_model/runtime/sentencepiece/lib:${LD_LIBRARY_PATH:-}"
+cd src && bazelisk build //converter:converter_main --config oss_linux
+```
+
 Build Instructions
 ------------------
 

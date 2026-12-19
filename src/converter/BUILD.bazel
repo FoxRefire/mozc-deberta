@@ -148,6 +148,7 @@ mozc_cc_library(
         "//prediction:__pkg__",
         "//rewriter:__pkg__",
         "//session:__pkg__",
+        "//supplemental_model:__pkg__",
     ],
 )
 

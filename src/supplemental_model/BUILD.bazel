@@ -1,0 +1,56 @@
+load(
+    "//:build_defs.bzl",
+    "mozc_cc_library",
+    "mozc_cc_test",
+)
+
+package(default_visibility = ["//visibility:private"])
+
+mozc_cc_library(
+    name = "deberta_scorer",
+    srcs = ["deberta_scorer.cc"],
+    hdrs = ["deberta_scorer.h"],
+    visibility = [
+        "//engine:__pkg__",
+        "//rewriter:__pkg__",
+        "//supplemental_model:__pkg__",
+    ],
+    deps = [
+        "//base:file_util",
+        "//base:system_util",
+        "//supplemental_model/runtime/onnxruntime",
+        "//supplemental_model/runtime/sentencepiece",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/synchronization",
+    ],
+)
+
+mozc_cc_library(
+    name = "deberta_supplemental_model",
+    srcs = ["deberta_supplemental_model.cc"],
+    hdrs = ["deberta_supplemental_model.h"],
+    visibility = ["//engine:__pkg__"],
+    deps = [
+        ":deberta_scorer",
+        "//converter:attribute",
+        "//engine:supplemental_model_interface",
+        "//prediction:result",
+        "//protocol:engine_builder_cc_proto",
+        "//request:conversion_request",
+        "@com_google_absl//absl/log",
+        "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/types:span",
+    ],
+)
+
+mozc_cc_test(
+    name = "deberta_scorer_test",
+    srcs = ["deberta_scorer_test.cc"],
+    deps = [
+        ":deberta_scorer",
+        "//testing:gunit_main",
+        "@com_google_absl//absl/strings",
+    ],
+)

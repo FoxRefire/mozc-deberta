@@ -166,6 +166,7 @@ mozc_cc_library(
         "//prediction:suggestion_filter",
         "//prediction:user_history_storage",
         "//prediction:zero_query_dict",
+        "//supplemental_model:deberta_supplemental_model",
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",

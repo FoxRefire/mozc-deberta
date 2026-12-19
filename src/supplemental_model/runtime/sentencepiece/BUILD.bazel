@@ -1,0 +1,19 @@
+# Locally built SentencePiece used by the DeBERTa tokenizer.
+
+load(
+    "//:build_defs.bzl",
+    "mozc_cc_library",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+mozc_cc_library(
+    name = "sentencepiece",
+    srcs = [
+        "lib/libsentencepiece.so",
+        "lib/libsentencepiece.so.0",
+        "lib/libsentencepiece.so.0.0.0",
+    ],
+    hdrs = glob(["include/*.h"]),
+    includes = ["include"],
+)

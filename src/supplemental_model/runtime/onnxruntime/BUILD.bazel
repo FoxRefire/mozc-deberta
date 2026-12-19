@@ -1,0 +1,22 @@
+# Prebuilt ONNX Runtime used by the DeBERTa reranker.
+
+load(
+    "//:build_defs.bzl",
+    "mozc_cc_library",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+mozc_cc_library(
+    name = "onnxruntime",
+    srcs = [
+        "lib/libonnxruntime.so",
+        "lib/libonnxruntime.so.1",
+        "lib/libonnxruntime.so.1.22.0",
+    ],
+    hdrs = glob([
+        "include/*.h",
+        "include/**/*.h",
+    ]),
+    includes = ["include"],
+)
