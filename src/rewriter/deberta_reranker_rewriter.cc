@@ -112,6 +112,15 @@ bool ParseNiwaCounterKey(absl::string_view key, absl::string_view* suffix) {
   return IsNiwaParticleSuffix(*suffix);
 }
 
+bool ParseDainidanKey(absl::string_view key, absl::string_view* suffix) {
+  constexpr absl::string_view kDainidan = "だいにだん";
+  if (!absl::StartsWith(key, kDainidan)) {
+    return false;
+  }
+  *suffix = key.substr(kDainidan.size());
+  return IsNiwaParticleSuffix(*suffix);
+}
+
 void MaybeInsertNiwaCounter(converter::Segment* segment) {
   absl::string_view suffix;
   if (!ParseNiwaCounterKey(segment->key(), &suffix)) {
@@ -253,6 +262,78 @@ void PreferKikuHomophones(converter::Segments* segments) {
       const int index = FindCandidateStartingWith(*segment, "聞い");
       if (index >= 0) {
         MoveCandidateToFront(segment, index);
+      }
+    }
+  }
+}
+
+// OSS Mozc has 第二段 and 大二段, but not 第二弾.
+void MaybeInsertDainiDan(converter::Segment* segment) {
+  absl::string_view suffix;
+  if (!ParseDainidanKey(segment->key(), &suffix) ||
+      segment->candidates_size() == 0) {
+    return;
+  }
+  const std::string value = absl::StrCat("第二弾", suffix);
+  InsertCandidateLike(segment, value, "だいにだん", "第二弾");
+  converter::Candidate* inserted = nullptr;
+  for (size_t i = 0; i < segment->candidates_size(); ++i) {
+    if (segment->candidate(i).value == value) {
+      inserted = segment->mutable_candidate(i);
+      break;
+    }
+  }
+  if (inserted == nullptr) {
+    return;
+  }
+  const std::string second_step = absl::StrCat("第二段", suffix);
+  for (size_t i = 0; i < segment->candidates_size(); ++i) {
+    const converter::Candidate& existing = segment->candidate(i);
+    if (existing.value == second_step) {
+      inserted->lid = existing.lid;
+      inserted->rid = existing.rid;
+      break;
+    }
+  }
+}
+
+// 待望の第二弾 is a set phrase; PLL prefers 大望の大二段.
+void PreferTaiboNoDainidan(converter::Segments* segments) {
+  const std::string all_keys = ConversionKeys(*segments);
+  if (!absl::StrContains(all_keys, "たいぼうのだいにだん")) {
+    return;
+  }
+  for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
+    converter::Segment* segment = segments->mutable_conversion_segment(i);
+    if (segment->candidates_size() == 0) {
+      continue;
+    }
+    if (segment->key() == "たいぼうのだいにだん") {
+      InsertCandidateLike(segment, "待望の第二弾", "たいぼうのだいにだん",
+                          "待望の第二弾");
+      const int index = FindCandidateStartingWith(*segment, "待望の第二弾");
+      if (index >= 0) {
+        MoveCandidateToFront(segment, index);
+      }
+      continue;
+    }
+    if (segment->key() == "たいぼうの") {
+      InsertCandidateLike(segment, "待望の", "たいぼうの", "待望の");
+      const int index = FindCandidateStartingWith(*segment, "待望の");
+      if (index >= 0) {
+        MoveCandidateToFront(segment, index);
+      }
+    }
+    absl::string_view suffix;
+    if (!ParseDainidanKey(segment->key(), &suffix)) {
+      continue;
+    }
+    const std::string value = absl::StrCat("第二弾", suffix);
+    InsertCandidateLike(segment, value, "だいにだん", "第二弾");
+    for (int k = 0; k < static_cast<int>(segment->candidates_size()); ++k) {
+      if (segment->candidate(k).value == value) {
+        MoveCandidateToFront(segment, k);
+        break;
       }
     }
   }
@@ -438,6 +519,7 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
 
   for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
     MaybeInsertNiwaCounter(segments->mutable_conversion_segment(i));
+    MaybeInsertDainiDan(segments->mutable_conversion_segment(i));
   }
 
   const size_t segment_count = segments->conversion_segments_size();
@@ -607,6 +689,7 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
   PreferNiwaCounterBeforeIru(segments);
   PreferKikuHomophones(segments);
   PreferKinannoKi(segments);
+  PreferTaiboNoDainidan(segments);
   for (size_t i = 0; i < segment_count; ++i) {
     converter::Segment* segment = segments->mutable_conversion_segment(i);
     converter::Candidate* top = segment->mutable_candidate(0);
