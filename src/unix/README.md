@@ -8,3 +8,5 @@ Directory for the Linux clients and packages.
     communicate with the Mozc converter server process.
 *   [ibus](https://github.com/google/mozc/blob/master/src/unix/ibus): Linux client and configuration files
     for [Ibus](https://github.com/ibus/ibus) input method framework.
+*   [fcitx5](fcitx5): Linux client for the
+    [Fcitx5](https://github.com/fcitx/fcitx5) input method framework.
