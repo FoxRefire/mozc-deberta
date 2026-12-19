@@ -43,7 +43,7 @@ namespace engine {
 
 class DebertaSupplementalModel : public SupplementalModelInterface {
  public:
-  DebertaSupplementalModel();
+  DebertaSupplementalModel() = default;
 
   bool LoadAsync(const EngineReloadRequest& request) override;
   EngineReloadResponse Load(const EngineReloadRequest& request) override;

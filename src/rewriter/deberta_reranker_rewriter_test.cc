@@ -55,5 +55,28 @@ TEST(DebertaRerankerRewriterTest, UnavailableModelDoesNotChangeCandidates) {
   EXPECT_EQ(segment->candidates_size(), 2);
 }
 
+TEST(DebertaRerankerRewriterTest, RealtimeConversionIsSkipped) {
+  DebertaRerankerRewriter rewriter;
+  ConversionRequest::Options options;
+  options.skip_slow_rewriters = true;
+  options.used_in_predictor_realtime_conversion = true;
+  options.request_type = ConversionRequest::CONVERSION;
+  const ConversionRequest request =
+      ConversionRequestBuilder().SetOptions(options).Build();
+  EXPECT_EQ(rewriter.capability(request), 0);
+
+  converter::Segments segments;
+  converter::Segment* segment = segments.add_segment();
+  segment->set_key("はし");
+  converter::Candidate* first = segment->add_candidate();
+  first->value = "箸";
+  first->cost = 100;
+  converter::Candidate* second = segment->add_candidate();
+  second->value = "橋";
+  second->cost = 200;
+  EXPECT_FALSE(rewriter.Rewrite(request, &segments));
+  EXPECT_EQ(segment->candidate(0).value, "箸");
+}
+
 }  // namespace
 }  // namespace mozc

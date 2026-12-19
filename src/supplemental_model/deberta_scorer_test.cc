@@ -30,7 +30,9 @@
 #include "supplemental_model/deberta_scorer.h"
 
 #include <cstdlib>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "testing/gunit.h"
 
@@ -42,6 +44,7 @@ TEST(DebertaScorerTest, MissingModelIsUnavailable) {
   EXPECT_FALSE(scorer.Load("/path/does/not/exist"));
   EXPECT_FALSE(scorer.IsAvailable());
   EXPECT_FALSE(scorer.Score("橋を渡る").has_value());
+  EXPECT_FALSE(scorer.ScoreInContext("川に", "橋", "をかける").has_value());
 }
 
 TEST(DebertaScorerTest, HomophoneNaturalness) {
@@ -55,6 +58,20 @@ TEST(DebertaScorerTest, HomophoneNaturalness) {
   ASSERT_TRUE(good.has_value());
   ASSERT_TRUE(bad.has_value());
   EXPECT_GT(*good, *bad);
+
+  const auto good_span = scorer.ScoreInContext("川に", "橋", "をかける");
+  const auto bad_span = scorer.ScoreInContext("川に", "箸", "をかける");
+  ASSERT_TRUE(good_span.has_value());
+  ASSERT_TRUE(bad_span.has_value());
+  EXPECT_GT(*good_span, *bad_span);
+
+  const std::vector<std::string> candidates = {"橋", "箸"};
+  const std::vector<std::optional<float>> batch =
+      scorer.ScoreInContextBatch("川に", candidates, "をかける");
+  ASSERT_EQ(batch.size(), 2);
+  ASSERT_TRUE(batch[0].has_value());
+  ASSERT_TRUE(batch[1].has_value());
+  EXPECT_GT(*batch[0], *batch[1]);
 }
 
 }  // namespace

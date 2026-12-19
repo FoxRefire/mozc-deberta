@@ -33,8 +33,10 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "absl/strings/string_view.h"
+#include "absl/types/span.h"
 
 namespace mozc {
 
@@ -54,10 +56,27 @@ class DebertaScorer {
   // Loads from MOZC_DEBERTA_MODEL_DIR or the default user profile path.
   bool LoadDefaultModel();
 
+  // Remembers a model directory without loading the ONNX session yet.
+  void SetModelDir(absl::string_view model_dir);
+
+  // Loads the remembered or default model on first use.
+  bool EnsureLoaded();
+
   bool IsAvailable() const;
 
   // Returns a length-normalized naturalness score. Empty when scoring fails.
   std::optional<float> Score(absl::string_view text) const;
+
+  // Scores only the candidate span inside `left + candidate + right`.
+  // Higher scores mean the candidate is more natural in that context.
+  std::optional<float> ScoreInContext(absl::string_view left,
+                                      absl::string_view candidate,
+                                      absl::string_view right) const;
+
+  // Scores several candidates that share the same left/right context.
+  std::vector<std::optional<float>> ScoreInContextBatch(
+      absl::string_view left, absl::Span<const std::string> candidates,
+      absl::string_view right) const;
 
   void ClearCache();
 

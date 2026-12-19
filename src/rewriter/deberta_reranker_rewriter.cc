@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "absl/types/span.h"
 #include "base/util.h"
 #include "converter/attribute.h"
 #include "converter/candidate.h"
@@ -47,9 +48,10 @@
 namespace mozc {
 namespace {
 
-constexpr int kMaxRerankCandidates = 8;
+constexpr int kMaxRerankCandidates = 6;
+constexpr int kMaxCostGap = 2500;
+constexpr float kCostWeight = 6500.0f;
 constexpr int kRerankPasses = 2;
-constexpr float kCostWeight = 5000.0f;
 
 std::string HistoryText(const converter::Segments& segments) {
   std::string text;
@@ -92,14 +94,26 @@ bool ShouldSkipSegment(const converter::Segment& segment) {
 
 int DebertaRerankerRewriter::capability(
     const ConversionRequest& request) const {
+  if (request.options().skip_slow_rewriters ||
+      request.options().used_in_predictor_realtime_conversion) {
+    return RewriterInterface::NOT_AVAILABLE;
+  }
   return RewriterInterface::CONVERSION;
 }
 
 bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
                                       converter::Segments* segments) const {
+  if (request.options().skip_slow_rewriters ||
+      request.options().used_in_predictor_realtime_conversion ||
+      request.request_type() != ConversionRequest::CONVERSION) {
+    return false;
+  }
+
   DebertaScorer& scorer = DebertaScorer::GetDefault();
-  if (!scorer.IsAvailable() || segments == nullptr ||
-      segments->conversion_segments_size() == 0) {
+  if (!scorer.EnsureLoaded()) {
+    return false;
+  }
+  if (segments == nullptr || segments->conversion_segments_size() == 0) {
     return false;
   }
 
@@ -130,89 +144,132 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
     }
   };
 
+  auto score_segment = [&](size_t index, converter::Segment* segment,
+                           std::vector<std::optional<float>>* scores,
+                           float* min_score) {
+    scores->assign(original_costs[index].size(), std::nullopt);
+    *min_score = 0.0f;
+    if (ShouldSkipSegment(*segment) || original_costs[index].empty()) {
+      return false;
+    }
+
+    std::string left;
+    std::string right;
+    build_context(index, &left, &right);
+
+    const int best_cost = *std::min_element(original_costs[index].begin(),
+                                            original_costs[index].end());
+    std::vector<std::string> values;
+    std::vector<int> scored_indexes;
+    values.reserve(original_costs[index].size());
+    scored_indexes.reserve(original_costs[index].size());
+    for (int k = 0; k < static_cast<int>(original_costs[index].size()); ++k) {
+      // Only rerank candidates that Mozc already considers plausible.
+      if (original_costs[index][k] > best_cost + kMaxCostGap) {
+        continue;
+      }
+      values.push_back(segment->candidate(k).value);
+      scored_indexes.push_back(k);
+    }
+    if (values.empty()) {
+      return false;
+    }
+
+    const std::vector<std::optional<float>> batch =
+        scorer.ScoreInContextBatch(left, absl::MakeSpan(values), right);
+    bool scored_any = false;
+    for (size_t n = 0; n < scored_indexes.size(); ++n) {
+      const int k = scored_indexes[n];
+      (*scores)[k] = batch[n];
+      if (!batch[n].has_value()) {
+        continue;
+      }
+      if (!scored_any || *batch[n] < *min_score) {
+        *min_score = *batch[n];
+      }
+      scored_any = true;
+    }
+    return scored_any;
+  };
+
+  auto rerank_segment = [&](size_t index, converter::Segment* segment,
+                            const std::vector<std::optional<float>>& scores,
+                            float min_score) {
+    const int candidate_count = static_cast<int>(original_costs[index].size());
+    std::vector<std::pair<float, int>> ranked;
+    ranked.reserve(candidate_count);
+    for (int k = 0; k < candidate_count; ++k) {
+      float combined = static_cast<float>(-original_costs[index][k]);
+      if (scores[k].has_value()) {
+        combined += kCostWeight * (*scores[k] - min_score);
+      }
+      ranked.emplace_back(combined, k);
+    }
+
+    std::stable_sort(ranked.begin(), ranked.end(),
+                     [](const std::pair<float, int>& lhs,
+                        const std::pair<float, int>& rhs) {
+                       if (lhs.first != rhs.first) {
+                         return lhs.first > rhs.first;
+                       }
+                       return lhs.second < rhs.second;
+                     });
+
+    std::vector<int> current_order(candidate_count);
+    for (int k = 0; k < candidate_count; ++k) {
+      current_order[k] = k;
+    }
+    for (int new_index = 0; new_index < candidate_count; ++new_index) {
+      const int original_index = ranked[new_index].second;
+      const auto it =
+          std::find(current_order.begin() + new_index, current_order.end(),
+                    original_index);
+      const int current_index = static_cast<int>(it - current_order.begin());
+      if (current_index != new_index) {
+        segment->move_candidate(current_index, new_index);
+        const int moved = current_order[current_index];
+        current_order.erase(current_order.begin() + current_index);
+        current_order.insert(current_order.begin() + new_index, moved);
+        const int moved_cost = original_costs[index][current_index];
+        original_costs[index].erase(original_costs[index].begin() +
+                                    current_index);
+        original_costs[index].insert(original_costs[index].begin() + new_index,
+                                     moved_cost);
+        modified = true;
+      }
+    }
+  };
+
+  // First pass uses Mozc tops. Second pass rescoring uses the updated context,
+  // which is required for sentences such as 貴社の記者が汽車で帰社した.
   for (int pass = 0; pass < kRerankPasses; ++pass) {
     for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
       converter::Segment* segment = segments->mutable_conversion_segment(i);
-      if (ShouldSkipSegment(*segment) || original_costs[i].empty()) {
+      std::vector<std::optional<float>> scores;
+      float min_score = 0.0f;
+      if (!score_segment(i, segment, &scores, &min_score)) {
         continue;
       }
-
-      std::string left;
-      std::string right;
-      build_context(i, &left, &right);
-
-      const int candidate_count = static_cast<int>(original_costs[i].size());
-      std::vector<std::pair<float, int>> ranked;
-      ranked.reserve(candidate_count);
-      bool scored_any = false;
-      for (int k = 0; k < candidate_count; ++k) {
-        const converter::Candidate& candidate = segment->candidate(k);
-        const std::string text = absl::StrCat(left, candidate.value, right);
-        const std::optional<float> score = scorer.Score(text);
-        float combined = static_cast<float>(-original_costs[i][k]);
-        if (score.has_value()) {
-          combined = kCostWeight * (*score) -
-                     static_cast<float>(original_costs[i][k]);
-          scored_any = true;
-        }
-        ranked.emplace_back(combined, k);
-      }
-      if (!scored_any) {
-        continue;
-      }
-
-      std::stable_sort(ranked.begin(), ranked.end(),
-                       [](const std::pair<float, int>& lhs,
-                          const std::pair<float, int>& rhs) {
-                         if (lhs.first != rhs.first) {
-                           return lhs.first > rhs.first;
-                         }
-                         return lhs.second < rhs.second;
-                       });
-
-      std::vector<int> current_order(candidate_count);
-      for (int k = 0; k < candidate_count; ++k) {
-        current_order[k] = k;
-      }
-      for (int new_index = 0; new_index < candidate_count; ++new_index) {
-        const int original_index = ranked[new_index].second;
-        const auto it =
-            std::find(current_order.begin() + new_index, current_order.end(),
-                      original_index);
-        const int current_index = static_cast<int>(it - current_order.begin());
-        if (current_index != new_index) {
-          segment->move_candidate(current_index, new_index);
-          const int moved = current_order[current_index];
-          current_order.erase(current_order.begin() + current_index);
-          current_order.insert(current_order.begin() + new_index, moved);
-          const int moved_cost = original_costs[i][current_index];
-          original_costs[i].erase(original_costs[i].begin() + current_index);
-          original_costs[i].insert(original_costs[i].begin() + new_index,
-                                   moved_cost);
-          modified = true;
-        }
-      }
+      rerank_segment(i, segment, scores, min_score);
     }
   }
 
   for (size_t i = 0; i < segments->conversion_segments_size(); ++i) {
     converter::Segment* segment = segments->mutable_conversion_segment(i);
-    if (ShouldSkipSegment(*segment) || original_costs[i].empty()) {
+    std::vector<std::optional<float>> scores;
+    float min_score = 0.0f;
+    if (!score_segment(i, segment, &scores, &min_score)) {
       continue;
     }
-    std::string left;
-    std::string right;
-    build_context(i, &left, &right);
     for (int k = 0; k < static_cast<int>(original_costs[i].size()); ++k) {
-      converter::Candidate* candidate = segment->mutable_candidate(k);
-      const std::string text = absl::StrCat(left, candidate->value, right);
-      const std::optional<float> score = scorer.Score(text);
-      if (!score.has_value()) {
+      if (!scores[k].has_value()) {
         continue;
       }
+      converter::Candidate* candidate = segment->mutable_candidate(k);
       candidate->cost =
           original_costs[i][k] -
-          static_cast<int>(std::lround(kCostWeight * (*score + 1.0f)));
+          static_cast<int>(
+              std::lround(kCostWeight * (*scores[k] - min_score)));
       candidate->attributes |= converter::Attribute::SUPPLEMENTAL_MODEL;
       modified = true;
     }

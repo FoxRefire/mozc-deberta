@@ -24,6 +24,7 @@ mozc_cc_library(
         "@com_google_absl//absl/log",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/synchronization",
+        "@com_google_absl//absl/types:span",
     ],
 )
 
@@ -34,6 +35,8 @@ mozc_cc_library(
     visibility = ["//engine:__pkg__"],
     deps = [
         ":deberta_scorer",
+        "//base:file_util",
+        "//base:system_util",
         "//converter:attribute",
         "//engine:supplemental_model_interface",
         "//prediction:result",

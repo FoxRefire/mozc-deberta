@@ -1532,6 +1532,7 @@ mozc_cc_library(
         "//request:conversion_request",
         "//supplemental_model:deberta_scorer",
         "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/types:span",
     ],
     alwayslink = 1,
 )
