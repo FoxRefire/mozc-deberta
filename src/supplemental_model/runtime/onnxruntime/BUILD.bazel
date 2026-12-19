@@ -1,4 +1,6 @@
 # Prebuilt ONNX Runtime used by the DeBERTa reranker.
+# When the downloaded runtime is absent, compile against the checked-in stubs
+# so analysis and CI builds still succeed.
 
 load(
     "//:build_defs.bzl",
@@ -7,16 +9,28 @@ load(
 
 package(default_visibility = ["//visibility:public"])
 
-mozc_cc_library(
-    name = "onnxruntime",
-    srcs = [
+_ORT_HDRS = glob(
+    [
+        "include/*.h",
+        "include/**/*.h",
+    ],
+    allow_empty = True,
+)
+
+_ORT_SRCS = glob(
+    [
         "lib/libonnxruntime.so",
         "lib/libonnxruntime.so.1",
         "lib/libonnxruntime.so.1.22.0",
     ],
-    hdrs = glob([
-        "include/*.h",
-        "include/**/*.h",
-    ]),
-    includes = ["include"],
+    allow_empty = True,
+)
+
+_ORT_AVAILABLE = len(_ORT_HDRS) > 0 and len(_ORT_SRCS) == 3
+
+mozc_cc_library(
+    name = "onnxruntime",
+    srcs = _ORT_SRCS if _ORT_AVAILABLE else ["stub/onnxruntime_stub.cc"],
+    hdrs = _ORT_HDRS if _ORT_AVAILABLE else ["stub/onnxruntime_cxx_api.h"],
+    includes = ["include"] if _ORT_AVAILABLE else ["stub"],
 )

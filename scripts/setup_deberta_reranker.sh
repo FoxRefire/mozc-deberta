@@ -11,7 +11,7 @@ ORT_PREFIX="$ROOT_DIR/src/supplemental_model/runtime/onnxruntime"
 
 mkdir -p "$MODEL_DIR" "$HOME/.local/src" "$HOME/.local/bin"
 
-if [[ ! -x "$HOME/.local/bin/bazelisk" ]]; then
+if ! command -v bazelisk >/dev/null 2>&1 && [[ ! -x "$HOME/.local/bin/bazelisk" ]]; then
   curl -fsSL -o "$HOME/.local/bin/bazelisk" \
     "https://github.com/bazelbuild/bazelisk/releases/download/v1.27.0/bazelisk-linux-amd64"
   chmod +x "$HOME/.local/bin/bazelisk"
@@ -73,21 +73,31 @@ done
 
 if [[ ! -s "$MODEL_DIR/model.onnx" ]]; then
   PYTHON_BIN="${PYTHON_BIN:-}"
+  VENV_DIR="$HOME/.local/src/deberta-export-venv"
   if [[ -z "$PYTHON_BIN" ]]; then
     if command -v uv >/dev/null 2>&1; then
       uv python install 3.12
-      uv venv --python 3.12 "$HOME/.local/src/deberta-export-venv"
-      uv pip install --python "$HOME/.local/src/deberta-export-venv/bin/python" \
+      uv venv --python 3.12 "$VENV_DIR"
+      uv pip install --python "$VENV_DIR/bin/python" \
         torch --index-url https://download.pytorch.org/whl/cpu
-      uv pip install --python "$HOME/.local/src/deberta-export-venv/bin/python" \
+      uv pip install --python "$VENV_DIR/bin/python" \
         "transformers==5.27.1" sentencepiece protobuf safetensors onnx onnxscript
-      PYTHON_BIN="$HOME/.local/src/deberta-export-venv/bin/python"
     else
-      PYTHON_BIN="python3"
+      python3 -m venv "$VENV_DIR"
+      "$VENV_DIR/bin/pip" install --upgrade pip
+      "$VENV_DIR/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
+      "$VENV_DIR/bin/pip" install \
+        "transformers==5.27.1" sentencepiece protobuf safetensors onnx onnxscript
     fi
+    PYTHON_BIN="$VENV_DIR/bin/python"
   fi
   "$PYTHON_BIN" "$ROOT_DIR/src/supplemental_model/export_deberta_onnx.py" \
     --model_dir "$MODEL_DIR"
+fi
+
+if [[ ! -s "$MODEL_DIR/model.onnx" || ! -s "$MODEL_DIR/spm.model" ]]; then
+  echo "DeBERTa model export did not produce model.onnx and spm.model" >&2
+  exit 1
 fi
 
 echo "DeBERTa model is ready at $MODEL_DIR"

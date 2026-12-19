@@ -115,8 +115,8 @@ mozc_cc_library(
         "surrounding_text_util.cc",
     ],
     hdrs = [
-        "surrounding_text_util.h",
         "include/fcitx-module/clipboard/clipboard_public.h",
+        "surrounding_text_util.h",
     ],
     includes = ["include"],
     deps = [

@@ -1,4 +1,6 @@
 # Locally built SentencePiece used by the DeBERTa tokenizer.
+# When the built runtime is absent, compile against the checked-in stubs
+# so analysis and CI builds still succeed.
 
 load(
     "//:build_defs.bzl",
@@ -7,13 +9,25 @@ load(
 
 package(default_visibility = ["//visibility:public"])
 
-mozc_cc_library(
-    name = "sentencepiece",
-    srcs = [
+_SPM_HDRS = glob(
+    ["include/*.h"],
+    allow_empty = True,
+)
+
+_SPM_SRCS = glob(
+    [
         "lib/libsentencepiece.so",
         "lib/libsentencepiece.so.0",
         "lib/libsentencepiece.so.0.0.0",
     ],
-    hdrs = glob(["include/*.h"]),
-    includes = ["include"],
+    allow_empty = True,
+)
+
+_SPM_AVAILABLE = len(_SPM_HDRS) > 0 and len(_SPM_SRCS) == 3
+
+mozc_cc_library(
+    name = "sentencepiece",
+    srcs = _SPM_SRCS if _SPM_AVAILABLE else ["stub/sentencepiece_stub.cc"],
+    hdrs = _SPM_HDRS if _SPM_AVAILABLE else ["stub/sentencepiece_processor.h"],
+    includes = ["include"] if _SPM_AVAILABLE else ["stub"],
 )

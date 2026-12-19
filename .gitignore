@@ -16,11 +16,18 @@ MODULE.bazel.lock
 # Hidden files
 .DS_Store
 
+# Local Debian packages produced by the DeBERTa build scripts.
+/dist/
+
 # Local DeBERTa runtime libraries and generated ONNX files.
 /src/supplemental_model/runtime/onnxruntime/**
 !/src/supplemental_model/runtime/onnxruntime/BUILD.bazel
+!/src/supplemental_model/runtime/onnxruntime/stub/
+!/src/supplemental_model/runtime/onnxruntime/stub/**
 /src/supplemental_model/runtime/sentencepiece/**
 !/src/supplemental_model/runtime/sentencepiece/BUILD.bazel
+!/src/supplemental_model/runtime/sentencepiece/stub/
+!/src/supplemental_model/runtime/sentencepiece/stub/**
 
 # third_party dirs and cache dir checked out by update_deps.py
 /src/third_party/llvm/

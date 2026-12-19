@@ -1,0 +1,199 @@
+name: Release DeBERTa Fcitx5 package
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "deberta*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to create or update"
+        required: false
+        default: "v3.35.6354-deberta6"
+      deb_version:
+        description: "Debian package version; must start with a digit"
+        required: false
+        default: "3.35.6354-deberta6"
+      publish_release:
+        description: "Upload the built .deb to GitHub Releases"
+        type: boolean
+        default: true
+      prerelease:
+        description: "Mark the GitHub Release as a prerelease"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Resolve package and release versions
+        id: versions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_DEB_VERSION: ${{ inputs.deb_version }}
+          INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            release_tag="${INPUT_RELEASE_TAG:-v3.35.6354-deberta6}"
+            deb_version="${INPUT_DEB_VERSION:-3.35.6354-deberta6}"
+            publish_release="${INPUT_PUBLISH_RELEASE:-true}"
+            prerelease="${INPUT_PRERELEASE:-false}"
+          else
+            release_tag="$REF_NAME"
+            publish_release="true"
+            prerelease="false"
+            stripped="${release_tag#v}"
+            if [[ "$stripped" =~ ^[0-9] ]]; then
+              deb_version="$stripped"
+            else
+              deb_version="3.35.6354-${release_tag}"
+            fi
+          fi
+          if [[ ! "$deb_version" =~ ^[0-9] ]]; then
+            echo "Debian version must start with a digit: $deb_version" >&2
+            exit 1
+          fi
+          {
+            echo "release_tag=$release_tag"
+            echo "deb_version=$deb_version"
+            echo "publish_release=$publish_release"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            fakeroot \
+            gettext \
+            libfcitx5core-dev \
+            libibus-1.0-dev \
+            python3-pip \
+            python3-venv \
+            qt6-base-dev \
+            unzip
+          echo "ANDROID_NDK_HOME=" >> "$GITHUB_ENV"
+
+      - name: Restore Bazel repository cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel_repo_cache
+          key: bazel-repo-ubuntu-26.04-deberta-${{ hashFiles('src/MODULE.bazel') }}
+
+      - name: Restore Bazel disk cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel_disk_cache
+          key: bazel-disk-ubuntu-26.04-deberta-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc') }}
+
+      - name: Restore DeBERTa model and runtime cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            /home/runner/.mozc/deberta-v2-tiny-japanese
+            src/supplemental_model/runtime/onnxruntime/include
+            src/supplemental_model/runtime/onnxruntime/lib
+            src/supplemental_model/runtime/sentencepiece/include
+            src/supplemental_model/runtime/sentencepiece/lib
+          key: deberta-runtime-ubuntu-26.04-${{ hashFiles('scripts/setup_deberta_reranker.sh', 'src/supplemental_model/export_deberta_onnx.py') }}
+
+      - name: Build Fcitx5 Debian package
+        env:
+          MOZC_DEB_VERSION: ${{ steps.versions.outputs.deb_version }}
+          MOZC_DEBERTA_MODEL_DIR: /home/runner/.mozc/deberta-v2-tiny-japanese
+          BAZEL_DISK_CACHE: ${{ runner.temp }}/bazel_disk_cache
+          BAZEL_REPO_CACHE: ${{ runner.temp }}/bazel_repo_cache
+        run: |
+          chmod +x scripts/setup_deberta_reranker.sh \
+            scripts/build_deberta_fcitx5_deb.sh \
+            scripts/ci_build_deberta_fcitx5.sh
+          scripts/ci_build_deberta_fcitx5.sh "$GITHUB_WORKSPACE/dist"
+          deb_path="$(find dist -maxdepth 1 -name 'mozc-deberta-fcitx5_*.deb' | head -n 1)"
+          test -n "$deb_path"
+          (
+            cd dist
+            sha256sum "$(basename "$deb_path")" > SHA256SUMS
+          )
+          echo "DEB_PATH=$deb_path" >> "$GITHUB_ENV"
+
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: mozc-deberta-fcitx5-${{ steps.versions.outputs.deb_version }}
+          path: |
+            dist/mozc-deberta-fcitx5_*.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.versions.outputs.publish_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.versions.outputs.release_tag }}
+          DEB_VERSION: ${{ steps.versions.outputs.deb_version }}
+          PRERELEASE: ${{ steps.versions.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          notes_file="$(mktemp)"
+          cat > "$notes_file" <<'EOF'
+          Mozc with ku-nlp/deberta-v2-tiny-japanese conversion reranking for Fcitx5.
+
+          Install on Ubuntu:
+
+          ```sh
+          sudo apt install ./DEB_FILE
+          killall mozc_server || true
+          fcitx5 -r
+          ```
+
+          This package conflicts with mozc-server, fcitx5-mozc, and mozc-deberta.
+          DeBERTa reranking runs only when conversion is requested with Space or Enter.
+          EOF
+          sed -i 's/^          //' "$notes_file"
+          sed -i "s/DEB_FILE/mozc-deberta-fcitx5_${DEB_VERSION}_amd64.deb/" "$notes_file"
+
+          extra_args=()
+          if [[ "$PRERELEASE" == "true" ]]; then
+            extra_args+=(--prerelease)
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/mozc-deberta-fcitx5_*.deb dist/SHA256SUMS --clobber
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_TAG" --notes-file "$notes_file" "${extra_args[@]}"
+          else
+            gh release create "$RELEASE_TAG" dist/mozc-deberta-fcitx5_*.deb dist/SHA256SUMS \
+              --title "$RELEASE_TAG" \
+              --notes-file "$notes_file" \
+              --target "$GITHUB_SHA" \
+              "${extra_args[@]}"
+          fi

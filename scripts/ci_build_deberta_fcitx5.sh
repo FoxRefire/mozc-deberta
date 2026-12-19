@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Prepare DeBERTa runtimes and build the Fcitx5 Debian package for CI.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SRC_DIR="$ROOT_DIR/src"
+OUT_DIR="${1:-$ROOT_DIR/dist}"
+
+export PATH="$HOME/.local/bin:$PATH"
+export MOZC_DEBERTA_MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v2-tiny-japanese}"
+export MOZC_DEB_VERSION="${MOZC_DEB_VERSION:-3.35.6354-deberta6}"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-}"
+
+"$ROOT_DIR/scripts/setup_deberta_reranker.sh"
+
+# The ONNX export toolchain is no longer needed once model.onnx exists.
+rm -rf "$HOME/.local/src/deberta-export-venv" "$HOME/.cache/pip" || true
+
+BAZEL_ARGS=(
+  --config release_build
+  --linkopt=-Wl,-rpath,/usr/lib/mozc
+  --modify_execution_info=CppLink=+no-cache
+)
+if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
+  BAZEL_ARGS+=(--disk_cache="$BAZEL_DISK_CACHE")
+fi
+if [[ -n "${BAZEL_REPO_CACHE:-}" ]]; then
+  BAZEL_ARGS+=(--repository_cache="$BAZEL_REPO_CACHE")
+fi
+
+cd "$SRC_DIR"
+bazelisk build //unix:package //unix/fcitx5:fcitx5-mozc.so "${BAZEL_ARGS[@]}"
+
+"$ROOT_DIR/scripts/build_deberta_fcitx5_deb.sh" "$OUT_DIR"
