@@ -8,7 +8,7 @@ SRC_DIR="$ROOT_DIR/src"
 ZIP_PATH="$SRC_DIR/bazel-bin/unix/mozc.zip"
 FCITX_SO="$SRC_DIR/bazel-bin/unix/fcitx5/fcitx5-mozc.so"
 FCITX_SRC="$SRC_DIR/unix/fcitx5"
-MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v2-tiny-japanese}"
+MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v3-base-japanese}"
 ORT_LIB="$SRC_DIR/supplemental_model/runtime/onnxruntime/lib"
 SPM_LIB="$SRC_DIR/supplemental_model/runtime/sentencepiece/lib"
 OUT_DIR="${1:-$ROOT_DIR/dist}"
@@ -50,11 +50,11 @@ install -m 755 "$SPM_LIB/libsentencepiece.so.0.0.0" \
 ln -sfn libsentencepiece.so.0.0.0 "$STAGE/pkg/usr/lib/mozc/libsentencepiece.so.0"
 ln -sfn libsentencepiece.so.0 "$STAGE/pkg/usr/lib/mozc/libsentencepiece.so"
 
-install -d "$STAGE/pkg/usr/lib/mozc/deberta-v2-tiny-japanese"
+install -d "$STAGE/pkg/usr/lib/mozc/deberta-v3-base-japanese"
 install -m 644 "$MODEL_DIR/model.onnx" \
-  "$STAGE/pkg/usr/lib/mozc/deberta-v2-tiny-japanese/model.onnx"
+  "$STAGE/pkg/usr/lib/mozc/deberta-v3-base-japanese/model.onnx"
 install -m 644 "$MODEL_DIR/spm.model" \
-  "$STAGE/pkg/usr/lib/mozc/deberta-v2-tiny-japanese/spm.model"
+  "$STAGE/pkg/usr/lib/mozc/deberta-v3-base-japanese/spm.model"
 
 install -d "$STAGE/pkg/usr/lib/${MULTIARCH}/fcitx5"
 install -m 755 "$FCITX_SO" \
@@ -118,7 +118,7 @@ Provides: mozc-server, mozc-utils-gui, fcitx5-mozc
 Maintainer: Mozc DeBERTa local build <mozc@localhost>
 Description: Mozc with DeBERTa conversion reranker for Fcitx5
  Mozc server, renderer, GUI tool, and Fcitx5 addon built with
- ku-nlp/deberta-v2-tiny-japanese candidate reranking.
+ ku-nlp/deberta-v3-base-japanese candidate reranking.
 EOF
 
 DEB_PATH="$OUT_DIR/${PKG_NAME}_${VERSION}_${ARCH}.deb"

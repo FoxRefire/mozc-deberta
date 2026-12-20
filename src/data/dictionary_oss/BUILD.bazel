@@ -70,6 +70,8 @@ filegroup(
         "dictionary07.txt",
         "dictionary08.txt",
         "dictionary09.txt",
+        "dictionary_extra.txt",
+        "dictionary_ut.txt",
         "//dictionary:zip_code_data",
     ],
     visibility = ["//visibility:private"],

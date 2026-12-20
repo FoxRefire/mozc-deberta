@@ -19,6 +19,9 @@ MODULE.bazel.lock
 # Local Debian packages produced by the DeBERTa build scripts.
 /dist/
 
+# Generated Mozc UT dictionary. Recreate with scripts/setup_ut_dictionary.sh.
+/src/data/dictionary_oss/dictionary_ut.txt
+
 # Local DeBERTa runtime libraries and generated ONNX files.
 /src/supplemental_model/runtime/onnxruntime/**
 !/src/supplemental_model/runtime/onnxruntime/BUILD.bazel

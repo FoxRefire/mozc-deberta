@@ -39,9 +39,11 @@ DeBERTa reranker
 This tree can rerank conversion candidates with
 [ku-nlp/deberta-v3-base-japanese](https://huggingface.co/ku-nlp/deberta-v3-base-japanese).
 Run `scripts/setup_deberta_reranker.sh` to download the model, export ONNX, and
-prepare ONNX Runtime / SentencePiece. The converter looks for the model in
-`$MOZC_DEBERTA_MODEL_DIR` or `~/.mozc/deberta-v3-base-japanese`. If the model is
-absent, Mozc keeps the original conversion behavior.
+prepare ONNX Runtime / SentencePiece. Run `scripts/setup_ut_dictionary.sh` to
+generate the Mozc UT dictionary used by the OSS dictionary build. The converter
+looks for the model in `$MOZC_DEBERTA_MODEL_DIR` or
+`~/.mozc/deberta-v3-base-japanese`. If the model is absent, Mozc keeps the
+original conversion behavior.
 
 After setup, build and run with:
 

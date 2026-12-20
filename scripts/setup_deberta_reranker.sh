@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Download ku-nlp/deberta-v2-tiny-japanese and export the MLM scorer to ONNX.
+# Download ku-nlp/deberta-v3-base-japanese and export the RTD scorer to ONNX.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v2-tiny-japanese}"
-HF_BASE="https://huggingface.co/ku-nlp/deberta-v2-tiny-japanese/resolve/main"
+MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v3-base-japanese}"
+HF_BASE="https://huggingface.co/ku-nlp/deberta-v3-base-japanese/resolve/main"
 ORT_VERSION="1.22.0"
 SPM_PREFIX="$ROOT_DIR/src/supplemental_model/runtime/sentencepiece"
 ORT_PREFIX="$ROOT_DIR/src/supplemental_model/runtime/onnxruntime"

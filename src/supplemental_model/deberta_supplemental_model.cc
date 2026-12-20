@@ -47,9 +47,9 @@ namespace mozc {
 namespace engine {
 namespace {
 
-constexpr absl::string_view kDefaultModelDirName = "deberta-v2-tiny-japanese";
+constexpr absl::string_view kDefaultModelDirName = "deberta-v3-base-japanese";
 constexpr absl::string_view kSystemModelDir =
-    "/usr/lib/mozc/deberta-v2-tiny-japanese";
+    "/usr/lib/mozc/deberta-v3-base-japanese";
 
 bool DefaultModelFilesExist() {
   if (const char* env = std::getenv("MOZC_DEBERTA_MODEL_DIR");

@@ -7,11 +7,12 @@ SRC_DIR="$ROOT_DIR/src"
 OUT_DIR="${1:-$ROOT_DIR/dist}"
 
 export PATH="$HOME/.local/bin:$PATH"
-export MOZC_DEBERTA_MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v2-tiny-japanese}"
+export MOZC_DEBERTA_MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v3-base-japanese}"
 export MOZC_DEB_VERSION="${MOZC_DEB_VERSION:-3.35.6354-deberta6}"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-}"
 
 "$ROOT_DIR/scripts/setup_deberta_reranker.sh"
+"$ROOT_DIR/scripts/setup_ut_dictionary.sh"
 
 # The ONNX export toolchain is no longer needed once model.onnx exists.
 rm -rf "$HOME/.local/src/deberta-export-venv" "$HOME/.cache/pip" || true

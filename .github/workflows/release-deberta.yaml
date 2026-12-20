@@ -119,21 +119,23 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
-            /home/runner/.mozc/deberta-v2-tiny-japanese
+            /home/runner/.mozc/deberta-v3-base-japanese
+            src/data/dictionary_oss/dictionary_ut.txt
             src/supplemental_model/runtime/onnxruntime/include
             src/supplemental_model/runtime/onnxruntime/lib
             src/supplemental_model/runtime/sentencepiece/include
             src/supplemental_model/runtime/sentencepiece/lib
-          key: deberta-runtime-ubuntu-26.04-${{ hashFiles('scripts/setup_deberta_reranker.sh', 'src/supplemental_model/export_deberta_onnx.py') }}
+          key: deberta-runtime-ubuntu-26.04-${{ hashFiles('scripts/setup_deberta_reranker.sh', 'scripts/setup_ut_dictionary.sh', 'src/supplemental_model/export_deberta_onnx.py') }}
 
       - name: Build Fcitx5 Debian package
         env:
           MOZC_DEB_VERSION: ${{ steps.versions.outputs.deb_version }}
-          MOZC_DEBERTA_MODEL_DIR: /home/runner/.mozc/deberta-v2-tiny-japanese
+          MOZC_DEBERTA_MODEL_DIR: /home/runner/.mozc/deberta-v3-base-japanese
           BAZEL_DISK_CACHE: ${{ runner.temp }}/bazel_disk_cache
           BAZEL_REPO_CACHE: ${{ runner.temp }}/bazel_repo_cache
         run: |
           chmod +x scripts/setup_deberta_reranker.sh \
+            scripts/setup_ut_dictionary.sh \
             scripts/build_deberta_fcitx5_deb.sh \
             scripts/ci_build_deberta_fcitx5.sh
           scripts/ci_build_deberta_fcitx5.sh "$GITHUB_WORKSPACE/dist"
@@ -166,7 +168,7 @@ jobs:
           set -euo pipefail
           notes_file="$(mktemp)"
           cat > "$notes_file" <<'EOF'
-          Mozc with ku-nlp/deberta-v2-tiny-japanese conversion reranking for Fcitx5.
+          Mozc with ku-nlp/deberta-v3-base-japanese conversion reranking for Fcitx5.
 
           Install on Ubuntu:
 
@@ -177,7 +179,7 @@ jobs:
           ```
 
           This package conflicts with mozc-server, fcitx5-mozc, and mozc-deberta.
-          DeBERTa reranking runs only when conversion is requested with Space or Enter.
+          DeBERTa reranking runs only when conversion is requested with Space or the conversion key.
           EOF
           sed -i 's/^          //' "$notes_file"
           sed -i "s/DEB_FILE/mozc-deberta-fcitx5_${DEB_VERSION}_amd64.deb/" "$notes_file"

@@ -40,7 +40,7 @@
 
 namespace mozc {
 
-// Scores Japanese text with ku-nlp/deberta-v2-tiny-japanese.
+// Scores Japanese text with ku-nlp/deberta-v3-base-japanese.
 // Higher scores mean the text is more natural.
 class DebertaScorer {
  public:
@@ -82,7 +82,8 @@ class DebertaScorer {
   std::vector<std::optional<float>> ScoreBatch(
       absl::Span<const std::string> texts) const;
 
-  // Scores sentences without Juman-style segmentation.
+  // Scores sentences as raw text. Kept for callers that previously
+  // distinguished segmented and unsegmented inputs.
   std::vector<std::optional<float>> ScoreUnsegmentedBatch(
       absl::Span<const std::string> texts) const;
 
