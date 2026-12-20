@@ -17,13 +17,28 @@ if ! command -v bazelisk >/dev/null 2>&1 && [[ ! -x "$HOME/.local/bin/bazelisk" 
   chmod +x "$HOME/.local/bin/bazelisk"
 fi
 
+restore_runtime_package_files() {
+  local prefix="$1"
+  mkdir -p "$prefix"
+  if [[ ! -f "$prefix/BUILD.bazel" || ! -d "$prefix/stub" ]]; then
+    git -C "$ROOT_DIR" checkout -- \
+      "${prefix#"$ROOT_DIR"/}/BUILD.bazel" \
+      "${prefix#"$ROOT_DIR"/}/stub"
+  fi
+}
+
 if [[ ! -f "$ORT_PREFIX/include/onnxruntime_cxx_api.h" ]]; then
   curl -fL -o "$HOME/.local/src/onnxruntime-linux-x64-${ORT_VERSION}.tgz" \
     "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz"
   tar -xzf "$HOME/.local/src/onnxruntime-linux-x64-${ORT_VERSION}.tgz" -C "$HOME/.local/src"
-  rm -rf "$ORT_PREFIX"
-  mv "$HOME/.local/src/onnxruntime-linux-x64-${ORT_VERSION}" "$ORT_PREFIX"
+  EXTRACTED="$HOME/.local/src/onnxruntime-linux-x64-${ORT_VERSION}"
+  mkdir -p "$ORT_PREFIX"
+  # Keep the checked-in Bazel package files. Replacing the whole directory
+  # would delete BUILD.bazel and the stub sources.
+  rm -rf "$ORT_PREFIX/include" "$ORT_PREFIX/lib"
+  cp -a "$EXTRACTED/include" "$EXTRACTED/lib" "$ORT_PREFIX/"
 fi
+restore_runtime_package_files "$ORT_PREFIX"
 
 if [[ ! -f "$SPM_PREFIX/include/sentencepiece_processor.h" ]]; then
   if [[ ! -d "$HOME/.local/src/sentencepiece" ]]; then
@@ -41,6 +56,7 @@ if [[ ! -f "$SPM_PREFIX/include/sentencepiece_processor.h" ]]; then
   cmake --build "$HOME/.local/src/sentencepiece-build" -j"$(nproc)"
   cmake --install "$HOME/.local/src/sentencepiece-build"
 fi
+restore_runtime_package_files "$SPM_PREFIX"
 
 # Hide SentencePiece's bundled protobuf/absl so they do not collide with Mozc.
 if [[ -f "$SPM_PREFIX/lib/libsentencepiece.a" ]]; then
@@ -97,6 +113,10 @@ fi
 
 if [[ ! -s "$MODEL_DIR/model.onnx" || ! -s "$MODEL_DIR/spm.model" ]]; then
   echo "DeBERTa model export did not produce model.onnx and spm.model" >&2
+  exit 1
+fi
+if [[ ! -f "$ORT_PREFIX/BUILD.bazel" || ! -f "$SPM_PREFIX/BUILD.bazel" ]]; then
+  echo "DeBERTa runtime BUILD.bazel files are missing" >&2
   exit 1
 fi
 
