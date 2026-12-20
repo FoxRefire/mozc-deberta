@@ -53,6 +53,9 @@ jobs:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-ubuntu-26.04-android-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: build
         working-directory: ./src
         run: |
@@ -103,6 +106,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-macos-15-android-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/update_deps.py') }}
+
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
 
       - name: build
         working-directory: ./src

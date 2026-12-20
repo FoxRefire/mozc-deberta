@@ -6,7 +6,7 @@ OK:	きごころのしれたなかなので	気心のしれた中なので	Conve
 OK:	かいごはほんとうにたいへんです	介護は本当に大変です	Conversion Not Match	改悟.*	2.26.4423
 OK:	かいごはほんとうにたいへんです	介護は本当に大変です	Conversion Not Match	.*タイ.*	2.26.4423
 OK:	でこめをおくったら	デコメを送ったら	Conversion Not Match	凸.*	2.26.4423
-OK:	さとるくんにたのみましょう	悟くんに頼みましょう	Conversion Not Match	読.*	2.28.5050
+OK:	さとるくんにたのみましょう	さとるくんに頼みましょう	Conversion Not Match	読.*	3.35.6354
 OK:	そのことからもわかるように	そのことからもわかるように	Conversion Not Match	その子と.*	2.26.4423
 OK:	にほんちーむのえんぎはこのあとすぐです	日本チームの演技はこのあと直ぐです	Conversion Not Match	.*演技派.*	2.30.5520
 OK:	ぼーりんぐじょうのちかくです	ボーリング場の近くです	Conversion Match	ボーリング場.*	2.30.5618
@@ -23,7 +23,7 @@ OK:	ぶいぶいいわしている	ブイブイいわしている	Conversion Not
 OK:	せっかくのおさそいをむげにはできない	せっかくのお誘いを無下にはできない	Conversion Not Match	.*無碍.*	2.28.5050
 OK:	こんなときこそおちつかないと	こんなときこそ落ち着かないと	Conversion Not Match	婚.*	2.30.5432
 OK:	そういうわけだったのか	そういうわけだったのか	Conversion Not Match	そう言う.*	2.30.5432
-OK:	じろっとにらみつけた	自ロット睨みつけた	Conversion Not Match	ジロット.*	3.35.6354
+FAILED:	じろっとにらみつけた	ジロット睨みつけた	Conversion Not Match	ジロット.*	3.35.6354
 OK:	このひぼくらはきんじょにいった	この日僕らは近所に行った	Conversion Not Match	.*被.*	2.30.5432
 OK:	こっちにこい	こっちに来い	Conversion Not Match	.*濃い	2.30.5544
 OK:	かみわざとしかいいようがない	神業としか言いようがない	Conversion Not Match	.*歯科.*	2.26.4423
@@ -88,7 +88,7 @@ OK:	はばかります	はばかります	Conversion Expected 2	憚ります	3.3
 OK:	こうれい	高齢	Conversion Expected 9	降霊	2.26.4479
 OK:	とわ	永遠	Conversion Expected 9	永遠	2.29.5268
 OK:	りょうあんじ	龍安寺	Conversion Expected 2	龍安寺	2.26.4479
-OK:	はやまるな	早まるな	Conversion Not Match	葉山.*	2.26.4479
+FAILED:	はやまるな	葉山瑠菜	Conversion Not Match	葉山.*	3.35.6354
 OK:	うきついちばん	浮津一番	Conversion Expected	浮津一番	2.28.5050
 OK:	うつだ	鬱だ	Conversion Expected	鬱だ	2.30.5618
 OK:	うつだ	鬱だ	Conversion Expected 9	欝だ	2.30.5618
@@ -139,7 +139,7 @@ OK:	ちょうれいのあとはかいぎだ	朝礼のあとは会議だ	Conversi
 FAILED:	さんねんはんの	三年版の	Conversion Match	.*年半の	3.35.6354
 FAILED:	ごねんはんの	五年版の	Conversion Match	.*年半の	3.35.6354
 OK:	かってにぐちって	勝手に愚痴って	Conversion Not Match	支ってに.*	2.26.4520
-FAILED:	さりぎわがかっこいい	さり際がかっこいい	Conversion Match	去り際が.*	2.30.5520
+OK:	さりぎわがかっこいい	去り際がかっこいい	Conversion Match	去り際が.*	3.35.6354
 OK:	しはいよくがおおきいひとだ	支配欲が大きい人だ	Conversion Expected	支配欲が大きい人だ	2.26.4520
 OK:	よくよくかんがえたら	よくよく考えたら	Conversion Expected	よくよく考えたら	2.26.4520
 FAILED:	ごきぶりをたいじした	ゴキブリを対峙した	Conversion Expected	ゴキブリを退治した	2.31.5851
@@ -187,7 +187,7 @@ OK:	みにおぼえのない	身に覚えのない	Conversion Expected	身に覚
 OK:	まめまめしい	まめまめしい	Conversion Expected 2	忠実忠実しい	2.26.4596
 OK:	さかもとりゅういち	坂本龍一	Conversion Expected	坂本龍一	2.30.5490
 OK:	あさごはん	朝ごはん	Conversion Expected 2	朝ごはん	2.26.4610
-OK:	ひるごはん	昼ご飯	Conversion Expected 2	昼ごはん	2.30.5432
+FAILED:	ひるごはん	昼御飯	Conversion Expected 2	昼ごはん	3.35.6354
 OK:	とっけつ	突厥	Conversion Expected	突厥	2.26.4596
 OK:	とっくつ	突厥	Conversion Expected	突厥	2.26.4596
 OK:	かいかい	開会	Conversion Expected 9	回回	2.26.4596
@@ -239,11 +239,11 @@ OK:	にだんかいにんしょう	二段階認証	Conversion Expected	二段階
 OK:	ひともうけ	一儲け	Conversion Expected	一儲け	2.28.4880
 FAILED:	ひゃっきん	１００均	Conversion Expected	百均	3.35.6354
 OK:	あわのくに	阿波国	Conversion Expected 2	阿波国	2.30.5618
-OK:	うぜん	羽前	Conversion Expected 9	羽前	2.30.5520
+OK:	うぜん	右前	Conversion Expected 9	羽前	3.35.6354
 OK:	おきのくに	隠岐国	Conversion Expected	隠岐国	3.35.6354
 OK:	ごきはちどう	五畿八道	Conversion Expected	五畿八道	2.30.5520
 OK:	びんごのくに	備後国	Conversion Expected	備後国	2.30.5520
-OK:	りくおう	陸奥	Conversion Expected 9	陸奥	3.35.6354
+OK:	りくおう	陸王	Conversion Expected 9	陸奥	3.35.6354
 OK:	すげかえれば	すげ替えれば	Conversion Expected 2	挿げ替えれば	2.29.5268
 OK:	こうじょ	控除	Conversion Expected 19	扣除	2.28.5000
 OK:	りゅうこうごたいしょう	流行語大賞	Conversion Expected	流行語大賞	2.28.5000
@@ -272,17 +272,17 @@ OK:	ぎろんになんしょくをしめす	議論に難色を示す	Conversion 
 OK:	おんどをおどる	音頭を踊る	Conversion Match	音頭を.*	2.32.5981
 FAILED:	かいぜんしとうぞんじます	改善死闘存じます	Conversion Match	改善しとう.*	3.35.6354
 OK:	ふくじょし	副助詞	Conversion Expected 2	副助詞	3.35.6354
-FAILED:	らっぷ	ラップ	Conversion Expected 9	乱舞	2.28.4990
+OK:	らっぷ	ラップ	Conversion Expected 9	乱舞	3.35.6354
 OK:	こきゅう	呼吸	Conversion Expected 9	枯朽	2.28.5000
 OK:	こうばいりょくへいか	購買力平価	Conversion Expected	購買力平価	2.28.5000
 FAILED:	ろーまじぶんをかく	ローマ字分を書く	Conversion Expected	ローマ字文を書く	2.32.5981
-FAILED:	かんじかなまじりぶん	感じかな混じり分	Conversion Match	.*文	2.32.5981
+OK:	かんじかなまじりぶん	感じ仮名交じり文	Conversion Match	.*文	3.35.6354
 OK:	にせんえんさつ	二千円札	Conversion Expected 2	二千円札	3.35.6354
 OK:	ごせんえんさつ	五千円札	Conversion Expected 2	五千円札	3.35.6354
-OK:	ごひゃくえんさつ	五百円札	Conversion Expected 2	五百円札	3.35.6354
+OK:	ごひゃくえんさつ	五百円紙幣	Conversion Expected 2	五百円札	3.35.6354
 FAILED:	にせんえんさつ	二千円札	Conversion Expected 9	2千円札	3.35.6354
 FAILED:	ごせんえんさつ	五千円札	Conversion Expected 9	5千円札	3.35.6354
-FAILED:	ごひゃくえんさつ	五百円札	Conversion Expected 9	5百円札	3.35.6354
+FAILED:	ごひゃくえんさつ	五百円紙幣	Conversion Expected 9	5百円札	3.35.6354
 FAILED:	たいをなす	タイをなす	Conversion Match	体を.*	2.32.5981
 OK:	じゅうまん	充満	Conversion Expected 9	十万	2.32.5981
 OK:	じゅうまん	充満	Conversion Expected 9	10万	3.35.6354
@@ -320,7 +320,7 @@ OK:	たいしょうがい	対象外	Conversion Expected	対象外	2.29.5135
 OK:	かいていこう	書いていこう	Conversion Expected 2	改訂稿	3.33.6089
 OK:	けっていこう	決定稿	Conversion Expected	決定稿	2.29.5135
 OK:	さいしゅうこう	最終稿	Conversion Expected	最終稿	2.30.5618
-OK:	しゅうせいこう	修正稿	Conversion Expected	修正稿	2.30.5618
+FAILED:	しゅうせいこう	蕭正浩	Conversion Expected	修正稿	3.35.6354
 OK:	さんじゅっぷん	三十分	Conversion Expected 9	三十分	3.35.6354
 OK:	じゅうごふん	十五分	Conversion Expected 9	十五分	3.35.6354
 OK:	にじゅうごびょう	二十五秒	Conversion Expected 9	二十五秒	3.35.6354
@@ -351,7 +351,7 @@ OK:	おっぱ	オッパ	Conversion Expected 9	越波	2.30.5618
 FAILED:	じっぽん	十本	Conversion Expected 99	日本	2.30.5490
 OK:	いりなか	いりなか	Conversion Expected 9	杁中	2.31.5851
 FAILED:	けんし	剣士	Conversion Expected 999	玄師	2.30.5490
-OK:	よねずけんし	米津玄師	Conversion Expected	米津玄師	2.30.5490
+FAILED:	よねずけんし	ヨネズケンシ	Conversion Expected	米津玄師	3.35.6354
 OK:	そきゃく	阻却	Conversion Expected 99	阻却	2.30.5520
 FAILED:	そきゃく	阻却	Conversion Expected 999	阻卻	2.30.5520
 OK:	いほうせいがそきゃくされる	違法性が阻却される	Conversion Expected	違法性が阻却される	2.30.5520
@@ -432,7 +432,7 @@ OK:	ちょうせんかいきょう	朝鮮海峡	Conversion Expected	朝鮮海峡
 OK:	かじょうわん	渦状腕	Conversion Expected	渦状腕	2.30.5544
 OK:	ぽるてぃちのおしむすめ	ポルティチの唖娘	Conversion Expected	ポルティチの唖娘	2.30.5544
 OK:	えつご	粤語	Conversion Expected 9	粤語	2.30.5544
-OK:	かんち	感知	Conversion Expected 9	漢地	2.30.5544
+FAILED:	かんち	感知	Conversion Expected 9	漢地	3.35.6354
 OK:	しなごは	シナ語派	Conversion Expected 9	シナ語派	2.30.5544
 OK:	しゅかい	珠海	Conversion Expected 99	珠海	2.30.5618
 OK:	きご	季語	Conversion Expected 99	徽語	2.30.5544
@@ -474,7 +474,7 @@ FAILED:	ひとこない	人庫内	Conversion Expected	人来ない	3.35.6354
 FAILED:	いいごえん	いい誤嚥	Conversion Expected	いいご縁	3.35.6354
 OK:	まいとしこうれい	毎年恒例	Conversion Expected	毎年恒例	2.30.5618
 OK:	まんがよんだり	漫画読んだり	Conversion Expected	漫画読んだり	3.35.6354
-FAILED:	じんこうにかいしゃする	人口に会社する	Conversion Expected	人口に膾炙する	3.35.6354
+OK:	じんこうにかいしゃする	人口に膾炙する	Conversion Expected	人口に膾炙する	3.35.6354
 FAILED:	いいごえんがあれば	いい御縁があれば	Conversion Expected	いいご縁があれば	2.30.5618
 OK:	にせんえんさつ	二千円札	Conversion Expected	二千円札	3.35.6354
 OK:	ごせんえんさつ	五千円札	Conversion Expected	五千円札	3.35.6354
@@ -483,7 +483,7 @@ FAILED:	いちまん	一萬	Conversion Expected	一万	3.35.6354
 OK:	ていせいぶん	訂正文	Conversion Expected 9	訂正分	2.31.5851
 OK:	ていせいぶん	訂正文	Conversion Expected 9	訂正文	2.31.5851
 FAILED:	もどりちのかた	戻り値の方	Conversion Expected	戻り値の型	2.31.5712
-FAILED:	あちらがわ	あちらがわ	Conversion Expected	あちら側	3.33.6089
+FAILED:	あちらがわ	彼方側	Conversion Expected	あちら側	3.35.6354
 FAILED:	こちらがわ	こちらがわ	Conversion Expected	こちら側	3.33.6089
 OK:	さんじゅっぷん	三十分	Conversion Expected	三十分	3.35.6354
 OK:	ぷらちなでびっと	プラチナデビット	Conversion Expected	プラチナデビット	2.31.5712
@@ -495,7 +495,7 @@ OK:	きしょう	気象	Conversion Expected 9	起床	2.31.5712
 OK:	おとまり	お泊り	Conversion Expected 3	お泊まり	2.31.5712
 FAILED:	ゆうどかんすう	尤度関数	Conversion Expected	尤度函数	2.31.5712
 FAILED:	さんけん	散見	Conversion Expected 9	産繭	3.35.6354
-FAILED:	おんらいんしょっぴんぐ	オンライン・ショッピング	Conversion Expected	オンラインショッピング	2.31.5712
+OK:	おんらいんしょっぴんぐ	オンラインショッピング	Conversion Expected	オンラインショッピング	3.35.6354
 FAILED:	おやどだい	親土台	Conversion Expected	お宿代	2.31.5712
 FAILED:	あしたはなにする	明日花にする	Conversion Expected	明日は何する	2.31.5712
 OK:	かねはらって	金払って	Conversion Expected	金払って	3.35.6354
@@ -533,7 +533,7 @@ OK:	すき	好き	Conversion Expected 12	隙	2.28.5050
 FAILED:	おおすにいく	大洲に行く	Conversion Expected	大須に行く	2.28.5085
 OK:	たいじんかんけい	対人関係	Conversion Expected	対人関係	2.30.5520
 OK:	たいじんすきる	対人スキル	Conversion Expected	対人スキル	2.30.5520
-FAILED:	ねおちつうわ	値落ち通話	Conversion Expected	寝落ち通話	2.30.5544
+FAILED:	ねおちつうわ	寝落ち電話	Conversion Expected	寝落ち通話	3.35.6354
 OK:	おきてねがおみてた	起きて寝顔見てた	Conversion Expected	起きて寝顔見てた	3.35.6354
 OK:	ほかのようじもできた	他の用事もできた	Conversion Expected	他の用事もできた	3.33.6089
 FAILED:	きょうきゅうりょうび！	供給量日！	Conversion Expected	今日給料日！	3.33.6089
@@ -596,7 +596,7 @@ FAILED:	ともだちのしんちょうをはかる	友達の身長を図る	Conv
 OK:	きのうのゆうしょくはてんぷらだった	昨日の夕食は天ぷらだった	Conversion Expected	昨日の夕食は天ぷらだった	3.34.6239
 FAILED:	いえにはやくかえる	家に早く変える	Conversion Expected	家に早く帰る	3.34.6239
 FAILED:	てんきがいいからせんたくしよう	天気がいいから選択しよう	Conversion Expected	天気がいいから洗濯しよう	3.34.6239
-FAILED:	あめがふるかもしれない	雨がフルかもしれない	Conversion Expected	雨が降るかもしれない	3.34.6239
+OK:	あめがふるかもしれない	雨が降るかもしれない	Conversion Expected	雨が降るかもしれない	3.35.6354
 FAILED:	きのうはどのくらいねましたか	機能はどのくらい寝ましたか	Conversion Expected	昨日はどのくらい寝ましたか	3.34.6239
 OK:	こんどのしゅじゅつはいつですか	今度の手術はいつですか	Conversion Expected	今度の手術はいつですか	3.34.6239
 FAILED:	けんかをしてしまったのであやまりたい	喧嘩をしてしまったので誤りたい	Conversion Expected	喧嘩をしてしまったので謝りたい	3.34.6239
@@ -623,7 +623,7 @@ OK:	ぺーじやぶれた	ページ敗れた	Prediction Expected 2	ページ破�
 OK:	みずこぼれた	水こぼれた	Prediction Expected 2	水こぼれた	3.34.6239
 OK:	ゆかよごれた	床汚れた	Prediction Expected 2	床汚れた	3.34.6239
 OK:	むししんだ	虫死んだ	Prediction Expected 2	虫死んだ	3.35.6354
-OK:	くさはえる	草映える	Prediction Expected 2	草生える	3.35.6354
+OK:	くさはえる	草生える	Prediction Expected 2	草生える	3.35.6354
 OK:	めしできる	飯できる	Prediction Expected 2	飯できる	3.34.6239
 OK:	しごとおわる	仕事終わる	Prediction Expected 2	仕事終わる	3.34.6239
 OK:	いらすとかく	イラスト書く	Prediction Expected 2	イラスト描く	3.35.6354
@@ -665,7 +665,7 @@ OK:	しゃしんとる	写真取る	Prediction Expected 2	写真撮る	3.34.6239
 OK:	しごといく	仕事行く	Prediction Expected 2	仕事行く	3.34.6239
 OK:	いすすわる	椅子座る	Prediction Expected 2	椅子座る	3.34.6239
 OK:	おなかすいた	お腹空いた	Prediction Expected 2	お腹すいた	3.35.6354
-OK:	あめふる	雨振る	Prediction Expected 2	雨降る	3.35.6354
+FAILED:	あめふる	雨降る波止場	Prediction Expected 2	雨降る	3.35.6354
 FAILED:	はみがく	は磨く	Prediction Expected 2	歯磨く	3.35.6354
 OK:	かおあらう	顔洗う	Prediction Expected 2	顔洗う	3.34.6239
 OK:	みずのむ	水飲む	Prediction Expected 2	水飲む	3.34.6239

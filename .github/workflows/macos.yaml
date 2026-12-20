@@ -62,6 +62,9 @@ jobs:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-macos-26-build_arm64-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: bazel build
         working-directory: ./src
         run: |
@@ -125,6 +128,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-macos-26-build_intel64-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
+
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
 
       - name: bazel build
         working-directory: ./src
@@ -190,6 +196,9 @@ jobs:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-macos-26-build_universal-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: bazel build
         working-directory: ./src
         run: |
@@ -240,6 +249,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-macos-26-test-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc') }}
+
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
 
       - name: bazel test
         working-directory: ./src

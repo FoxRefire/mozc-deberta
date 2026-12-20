@@ -347,9 +347,8 @@ message Config {
   // you haven't typed before.
   optional bool use_dictionary_suggest = 101 [default = true];
 
-  // Use realtime conversion feature. Disabled by default so conversion
-  // happens only after an explicit Convert command.
-  optional bool use_realtime_conversion = 102 [default = false];
+  // Use realtime conversion feature.
+  optional bool use_realtime_conversion = 102 [default = true];
 
   // Size of suggestions.
   optional uint32 suggestions_size = 110 [default = 3];

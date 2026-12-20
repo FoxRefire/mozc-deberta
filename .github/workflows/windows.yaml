@@ -99,6 +99,9 @@ jobs:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-windows-2025-build_x64-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: build artifacts
         shell: pwsh
         working-directory: .\src
@@ -205,6 +208,9 @@ jobs:
           restore-keys: |
             bazel-disk-windows-2025-build_x64-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: build artifacts
         shell: pwsh
         working-directory: .\src
@@ -309,6 +315,9 @@ jobs:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-windows-11-arm-build-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/build_qt.py', 'src/build_tools/update_deps.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: build artifacts
         shell: pwsh
         working-directory: .\src
@@ -392,6 +401,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-windows-2025-test-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/update_deps.py') }}
+
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
 
       - name: runtests
         shell: pwsh
@@ -482,6 +494,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel_disk_cache
           key: bazel-disk-windows-11-arm-test-${{ hashFiles('src/MODULE.bazel', 'src/.bazelrc', 'src/build_tools/update_deps.py') }}
+
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
 
       - name: runtests
         shell: pwsh

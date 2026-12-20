@@ -127,6 +127,9 @@ jobs:
             src/supplemental_model/runtime/sentencepiece/lib
           key: deberta-runtime-ubuntu-26.04-${{ hashFiles('scripts/setup_deberta_reranker.sh', 'scripts/setup_ut_dictionary.sh', 'src/supplemental_model/export_deberta_onnx.py') }}
 
+      - name: Generate Mozc UT dictionary
+        uses: ./.github/actions/setup-ut-dictionary
+
       - name: Build Fcitx5 Debian package
         env:
           MOZC_DEB_VERSION: ${{ steps.versions.outputs.deb_version }}
