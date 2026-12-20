@@ -44,7 +44,8 @@ generate the Mozc UT dictionary used by the OSS dictionary build. GitHub Actions
 also generates this dictionary automatically before build and test. The converter
 looks for the model in `$MOZC_DEBERTA_MODEL_DIR` or
 `~/.mozc/deberta-v3-base-japanese`. If the model is absent, Mozc keeps the
-original conversion behavior.
+original conversion behavior. The release workflow builds Fcitx5 and iBus
+packages as both `.deb` and `.rpm`.
 
 After setup, build and run with:
 

@@ -1,4 +1,4 @@
-name: Release DeBERTa Fcitx5 package
+name: Release DeBERTa packages
 
 on:
   push:
@@ -12,11 +12,11 @@ on:
         required: false
         default: "v3.35.6354-deberta6"
       deb_version:
-        description: "Debian package version; must start with a digit"
+        description: "Package version; must start with a digit"
         required: false
         default: "3.35.6354-deberta6"
       publish_release:
-        description: "Upload the built .deb to GitHub Releases"
+        description: "Upload the built packages to GitHub Releases"
         type: boolean
         default: true
       prerelease:
@@ -72,7 +72,7 @@ jobs:
             fi
           fi
           if [[ ! "$deb_version" =~ ^[0-9] ]]; then
-            echo "Debian version must start with a digit: $deb_version" >&2
+            echo "Package version must start with a digit: $deb_version" >&2
             exit 1
           fi
           {
@@ -100,6 +100,7 @@ jobs:
             python3-pip \
             python3-venv \
             qt6-base-dev \
+            rpm \
             unzip
           echo "ANDROID_NDK_HOME=" >> "$GITHUB_ENV"
 
@@ -130,7 +131,7 @@ jobs:
       - name: Generate Mozc UT dictionary
         uses: ./.github/actions/setup-ut-dictionary
 
-      - name: Build Fcitx5 Debian package
+      - name: Build Fcitx5 and iBus packages
         env:
           MOZC_DEB_VERSION: ${{ steps.versions.outputs.deb_version }}
           MOZC_DEBERTA_MODEL_DIR: /home/runner/.mozc/deberta-v3-base-japanese
@@ -139,23 +140,35 @@ jobs:
         run: |
           chmod +x scripts/setup_deberta_reranker.sh \
             scripts/setup_ut_dictionary.sh \
-            scripts/build_deberta_fcitx5_deb.sh \
-            scripts/ci_build_deberta_fcitx5.sh
-          scripts/ci_build_deberta_fcitx5.sh "$GITHUB_WORKSPACE/dist"
-          deb_path="$(find dist -maxdepth 1 -name 'mozc-deberta-fcitx5_*.deb' | head -n 1)"
-          test -n "$deb_path"
+            scripts/package_deberta.sh \
+            scripts/ci_build_deberta_packages.sh
+          scripts/ci_build_deberta_packages.sh "$GITHUB_WORKSPACE/dist"
+          fcitx_deb="$(find dist -maxdepth 1 -name 'mozc-deberta-fcitx5_*.deb' | head -n 1)"
+          ibus_deb="$(find dist -maxdepth 1 -name 'mozc-deberta-ibus_*.deb' | head -n 1)"
+          fcitx_rpm="$(find dist -maxdepth 1 -name 'mozc-deberta-fcitx5-*.rpm' | head -n 1)"
+          ibus_rpm="$(find dist -maxdepth 1 -name 'mozc-deberta-ibus-*.rpm' | head -n 1)"
+          test -n "$fcitx_deb"
+          test -n "$ibus_deb"
+          test -n "$fcitx_rpm"
+          test -n "$ibus_rpm"
           (
             cd dist
-            sha256sum "$(basename "$deb_path")" > SHA256SUMS
+            sha256sum \
+              "$(basename "$fcitx_deb")" \
+              "$(basename "$ibus_deb")" \
+              "$(basename "$fcitx_rpm")" \
+              "$(basename "$ibus_rpm")" > SHA256SUMS
           )
-          echo "DEB_PATH=$deb_path" >> "$GITHUB_ENV"
 
-      - name: Upload Debian package artifact
+      - name: Upload package artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
-          name: mozc-deberta-fcitx5-${{ steps.versions.outputs.deb_version }}
+          name: mozc-deberta-${{ steps.versions.outputs.deb_version }}
           path: |
             dist/mozc-deberta-fcitx5_*.deb
+            dist/mozc-deberta-ibus_*.deb
+            dist/mozc-deberta-fcitx5-*.rpm
+            dist/mozc-deberta-ibus-*.rpm
             dist/SHA256SUMS
           if-no-files-found: error
 
@@ -171,32 +184,59 @@ jobs:
           set -euo pipefail
           notes_file="$(mktemp)"
           cat > "$notes_file" <<'EOF'
-          Mozc with ku-nlp/deberta-v3-base-japanese conversion reranking for Fcitx5.
+          Mozc with ku-nlp/deberta-v3-base-japanese conversion reranking.
 
-          Install on Ubuntu:
+          Packages:
+          - Fcitx5 Debian: mozc-deberta-fcitx5_DEB_VERSION_amd64.deb
+          - iBus Debian: mozc-deberta-ibus_DEB_VERSION_amd64.deb
+          - Fcitx5 RPM: mozc-deberta-fcitx5-RPM_NEVRA.rpm
+          - iBus RPM: mozc-deberta-ibus-RPM_NEVRA.rpm
+
+          Install on Ubuntu / Debian:
 
           ```sh
-          sudo apt install ./DEB_FILE
+          sudo apt install ./mozc-deberta-fcitx5_DEB_VERSION_amd64.deb
+          # or
+          sudo apt install ./mozc-deberta-ibus_DEB_VERSION_amd64.deb
           killall mozc_server || true
-          fcitx5 -r
           ```
 
-          This package conflicts with mozc-server, fcitx5-mozc, and mozc-deberta.
+          Install on Fedora / RHEL:
+
+          ```sh
+          sudo dnf install ./mozc-deberta-fcitx5-RPM_NEVRA.rpm
+          # or
+          sudo dnf install ./mozc-deberta-ibus-RPM_NEVRA.rpm
+          killall mozc_server || true
+          ```
+
+          These packages conflict with each other and with mozc-server, ibus-mozc, and fcitx5-mozc.
           DeBERTa reranking runs only when conversion is requested with Space or the conversion key.
           EOF
           sed -i 's/^          //' "$notes_file"
-          sed -i "s/DEB_FILE/mozc-deberta-fcitx5_${DEB_VERSION}_amd64.deb/" "$notes_file"
+          sed -i "s/DEB_VERSION/${DEB_VERSION}/g" "$notes_file"
+          rpm_version="${DEB_VERSION%%-*}"
+          rpm_release="${DEB_VERSION#*-}"
+          rpm_release="${rpm_release//-/_}"
+          sed -i "s/RPM_NEVRA/${rpm_version}-${rpm_release}.x86_64/g" "$notes_file"
 
           extra_args=()
           if [[ "$PRERELEASE" == "true" ]]; then
             extra_args+=(--prerelease)
           fi
 
+          assets=(
+            dist/mozc-deberta-fcitx5_*.deb
+            dist/mozc-deberta-ibus_*.deb
+            dist/mozc-deberta-fcitx5-*.rpm
+            dist/mozc-deberta-ibus-*.rpm
+            dist/SHA256SUMS
+          )
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/mozc-deberta-fcitx5_*.deb dist/SHA256SUMS --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
             gh release edit "$RELEASE_TAG" --title "$RELEASE_TAG" --notes-file "$notes_file" "${extra_args[@]}"
           else
-            gh release create "$RELEASE_TAG" dist/mozc-deberta-fcitx5_*.deb dist/SHA256SUMS \
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
               --title "$RELEASE_TAG" \
               --notes-file "$notes_file" \
               --target "$GITHUB_SHA" \
