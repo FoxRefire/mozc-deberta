@@ -9,7 +9,10 @@ OUT_DIR="${1:-$ROOT_DIR/dist}"
 export PATH="$HOME/.local/bin:$PATH"
 export MOZC_DEBERTA_MODEL_DIR="${MOZC_DEBERTA_MODEL_DIR:-$HOME/.mozc/deberta-v3-base-japanese}"
 export MOZC_DEB_VERSION="${MOZC_DEB_VERSION:-${MOZC_PKG_VERSION:-3.35.6354-deberta6}}"
-export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-}"
+# Linux desktop packages do not need the Android SDK. If a CI runner still
+# points ANDROID_HOME at a removed SDK, Bazel fails while analyzing targets.
+unset ANDROID_HOME ANDROID_SDK_ROOT
+export ANDROID_NDK_HOME=
 
 "$ROOT_DIR/scripts/setup_deberta_reranker.sh"
 "$ROOT_DIR/scripts/setup_ut_dictionary.sh"

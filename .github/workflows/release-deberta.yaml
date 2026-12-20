@@ -102,7 +102,13 @@ jobs:
             qt6-base-dev \
             rpm \
             unzip
-          echo "ANDROID_NDK_HOME=" >> "$GITHUB_ENV"
+          # The free-disk step removes the preinstalled Android SDK. Clear the
+          # runner Android variables so Linux desktop builds do not try to use it.
+          {
+            echo "ANDROID_NDK_HOME="
+            echo "ANDROID_HOME="
+            echo "ANDROID_SDK_ROOT="
+          } >> "$GITHUB_ENV"
 
       - name: Restore Bazel repository cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
