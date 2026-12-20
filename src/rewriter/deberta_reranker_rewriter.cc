@@ -51,7 +51,8 @@ namespace {
 
 constexpr int kMaxCandidatesPerSegment = 8;
 constexpr int kFullEnumerationLimit = 27;
-constexpr int kBeamWidth = 8;
+constexpr int kCostBeamWidth = 32;
+constexpr int kMaxScoredPaths = 32;
 constexpr int kMaxCostGap = 5000;
 constexpr float kRepeatPenalty = 0.15f;
 constexpr float kCostDivisor = 12000.0f;
@@ -118,67 +119,154 @@ float CombinedScore(float model_score, int repeats, int cost) {
          static_cast<float>(cost) / kCostDivisor;
 }
 
-std::vector<int> BeamSearchBestPath(
-    const converter::Segments& segments,
-    const std::vector<std::vector<int>>& choices, absl::string_view history,
-    DebertaScorer& scorer) {
-  struct Item {
-    std::vector<int> path;
-    std::string sentence;
-    std::vector<std::string> contents;
-    int cost = 0;
-  };
+struct PathItem {
+  std::vector<int> path;
+  std::string sentence;
+  std::vector<std::string> contents;
+  int cost = 0;
+};
 
-  std::vector<Item> beam(1);
+std::string PathKey(absl::Span<const int> path) {
+  std::string key;
+  for (const int choice : path) {
+    absl::StrAppend(&key, choice, ",");
+  }
+  return key;
+}
+
+PathItem MakePathItem(const converter::Segments& segments,
+                      absl::Span<const int> path, absl::string_view history) {
+  PathItem item;
+  item.path.assign(path.begin(), path.end());
+  item.sentence = std::string(history);
+  item.contents.reserve(path.size());
+  for (size_t i = 0; i < path.size(); ++i) {
+    const converter::Candidate& candidate =
+        segments.conversion_segment(i).candidate(path[i]);
+    absl::StrAppend(&item.sentence, candidate.value);
+    item.contents.push_back(ContentValue(candidate));
+    item.cost += candidate.cost;
+  }
+  return item;
+}
+
+void AddUniquePath(std::vector<PathItem>* paths,
+                   absl::flat_hash_set<std::string>* seen,
+                   PathItem item) {
+  if (seen->insert(PathKey(item.path)).second) {
+    paths->push_back(std::move(item));
+  }
+}
+
+std::vector<PathItem> CollectCostBeamPaths(
+    const converter::Segments& segments,
+    const std::vector<std::vector<int>>& choices, absl::string_view history) {
+  std::vector<PathItem> beam(1);
   beam[0].sentence = std::string(history);
   for (size_t i = 0; i < choices.size(); ++i) {
-    std::vector<Item> expanded;
-    std::vector<std::string> texts;
+    std::vector<PathItem> expanded;
     expanded.reserve(beam.size() * choices[i].size());
-    texts.reserve(beam.size() * choices[i].size());
-    for (const Item& item : beam) {
+    for (const PathItem& item : beam) {
       for (const int choice : choices[i]) {
         const converter::Candidate& candidate =
             segments.conversion_segment(i).candidate(choice);
-        Item next = item;
+        PathItem next = item;
         next.path.push_back(choice);
         absl::StrAppend(&next.sentence, candidate.value);
         next.contents.push_back(ContentValue(candidate));
         next.cost += candidate.cost;
-        texts.push_back(next.sentence);
         expanded.push_back(std::move(next));
       }
     }
-
-    const std::vector<std::optional<float>> scores = scorer.ScoreBatch(texts);
-    std::vector<std::pair<float, int>> ranked;
-    ranked.reserve(expanded.size());
-    for (size_t n = 0; n < expanded.size(); ++n) {
-      if (!scores[n].has_value()) {
-        continue;
-      }
-      ranked.emplace_back(
-          CombinedScore(*scores[n], RepeatCount(expanded[n].contents),
-                        expanded[n].cost),
-          static_cast<int>(n));
-    }
-    if (ranked.empty()) {
-      return {};
-    }
-    std::sort(ranked.begin(), ranked.end(),
-              [](const std::pair<float, int>& a, const std::pair<float, int>& b) {
-                return a.first > b.first;
+    std::sort(expanded.begin(), expanded.end(),
+              [](const PathItem& a, const PathItem& b) {
+                return CombinedScore(0.0f, RepeatCount(a.contents), a.cost) >
+                       CombinedScore(0.0f, RepeatCount(b.contents), b.cost);
               });
-    const size_t keep =
-        std::min(ranked.size(), static_cast<size_t>(kBeamWidth));
-    std::vector<Item> next_beam;
-    next_beam.reserve(keep);
-    for (size_t k = 0; k < keep; ++k) {
-      next_beam.push_back(std::move(expanded[ranked[k].second]));
+    if (expanded.size() > static_cast<size_t>(kCostBeamWidth)) {
+      expanded.resize(static_cast<size_t>(kCostBeamWidth));
     }
-    beam = std::move(next_beam);
+    beam = std::move(expanded);
   }
-  return beam.front().path;
+  return beam;
+}
+
+std::vector<int> SelectBestCompletePath(
+    const converter::Segments& segments,
+    const std::vector<std::vector<int>>& choices, absl::string_view history,
+    bool enumerate_all, DebertaScorer& scorer) {
+  std::vector<PathItem> paths;
+  absl::flat_hash_set<std::string> seen;
+  const size_t segment_count = choices.size();
+
+  if (enumerate_all) {
+    std::vector<int> current(segment_count, 0);
+    auto emit_paths = [&](auto&& self, size_t index) -> void {
+      if (index == segment_count) {
+        AddUniquePath(&paths, &seen,
+                      MakePathItem(segments, current, history));
+        return;
+      }
+      for (const int choice : choices[index]) {
+        current[index] = choice;
+        self(self, index + 1);
+      }
+    };
+    emit_paths(emit_paths, 0);
+  } else {
+    for (PathItem& item : CollectCostBeamPaths(segments, choices, history)) {
+      AddUniquePath(&paths, &seen, std::move(item));
+    }
+    // Keep Mozc 1-best and one-segment alternatives so a locally cheap
+    // correction is not dropped by cost pruning.
+    std::vector<int> base(segment_count, 0);
+    AddUniquePath(&paths, &seen, MakePathItem(segments, base, history));
+    for (size_t i = 0; i < segment_count; ++i) {
+      for (const int choice : choices[i]) {
+        std::vector<int> path = base;
+        path[i] = choice;
+        AddUniquePath(&paths, &seen, MakePathItem(segments, path, history));
+      }
+    }
+    if (paths.size() > static_cast<size_t>(kMaxScoredPaths)) {
+      std::stable_sort(paths.begin(), paths.end(),
+                       [](const PathItem& a, const PathItem& b) {
+                         return CombinedScore(0.0f, RepeatCount(a.contents),
+                                              a.cost) >
+                                CombinedScore(0.0f, RepeatCount(b.contents),
+                                              b.cost);
+                       });
+      paths.resize(static_cast<size_t>(kMaxScoredPaths));
+    }
+  }
+
+  if (paths.empty()) {
+    return {};
+  }
+
+  std::vector<std::string> sentences;
+  sentences.reserve(paths.size());
+  for (const PathItem& item : paths) {
+    sentences.push_back(item.sentence);
+  }
+  const std::vector<std::optional<float>> scores = scorer.ScoreBatch(sentences);
+  float best_combined = -1.0e9f;
+  int best_index = -1;
+  for (size_t p = 0; p < paths.size(); ++p) {
+    if (!scores[p].has_value()) {
+      continue;
+    }
+    const float combined = CombinedScore(
+        *scores[p], RepeatCount(paths[p].contents), paths[p].cost);
+    if (best_index < 0 || combined > best_combined) {
+      best_combined = combined;
+      best_index = static_cast<int>(p);
+    }
+  }
+  if (best_index < 0) {
+    return {};
+  }
+  return paths[best_index].path;
 }
 
 }  // namespace
@@ -252,69 +340,10 @@ bool DebertaRerankerRewriter::Rewrite(const ConversionRequest& request,
   }
 
   const std::string history = HistoryText(*segments);
-  std::vector<int> best_path;
-  if (path_count > kFullEnumerationLimit) {
-    best_path = BeamSearchBestPath(*segments, choices, history, scorer);
-    if (best_path.size() != segment_count) {
-      return false;
-    }
-  } else {
-    std::vector<std::vector<int>> paths;
-    std::vector<int> current(segment_count, 0);
-    auto emit_paths = [&](auto&& self, size_t index) -> void {
-      if (index == segment_count) {
-        paths.push_back(current);
-        return;
-      }
-      for (const int choice : choices[index]) {
-        current[index] = choice;
-        self(self, index + 1);
-      }
-    };
-    emit_paths(emit_paths, 0);
-    if (paths.empty()) {
-      return false;
-    }
-
-    std::vector<std::string> sentences;
-    sentences.reserve(paths.size());
-    std::vector<int> path_costs(paths.size(), 0);
-    std::vector<int> path_repeats(paths.size(), 0);
-    for (size_t p = 0; p < paths.size(); ++p) {
-      std::string sentence = history;
-      std::vector<std::string> contents;
-      contents.reserve(segment_count);
-      for (size_t i = 0; i < segment_count; ++i) {
-        const converter::Candidate& candidate =
-            segments->conversion_segment(i).candidate(paths[p][i]);
-        absl::StrAppend(&sentence, candidate.value);
-        path_costs[p] += candidate.cost;
-        contents.push_back(ContentValue(candidate));
-      }
-      sentences.push_back(std::move(sentence));
-      path_repeats[p] = RepeatCount(contents);
-    }
-
-    const std::vector<std::optional<float>> scores = scorer.ScoreBatch(sentences);
-    float best_combined = -1.0e9f;
-    int best_index = 0;
-    bool scored_any = false;
-    for (size_t p = 0; p < paths.size(); ++p) {
-      if (!scores[p].has_value()) {
-        continue;
-      }
-      const float combined =
-          CombinedScore(*scores[p], path_repeats[p], path_costs[p]);
-      if (!scored_any || combined > best_combined) {
-        best_combined = combined;
-        best_index = static_cast<int>(p);
-      }
-      scored_any = true;
-    }
-    if (!scored_any) {
-      return false;
-    }
-    best_path = paths[best_index];
+  const std::vector<int> best_path = SelectBestCompletePath(
+      *segments, choices, history, path_count <= kFullEnumerationLimit, scorer);
+  if (best_path.size() != segment_count) {
+    return false;
   }
 
   for (size_t i = 0; i < segment_count; ++i) {
