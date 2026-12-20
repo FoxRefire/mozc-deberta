@@ -99,9 +99,22 @@ ABSL_FLAG(int32_t, last_create_session_timeout, 300,
           "after create session command");
 
 ABSL_FLAG(bool, restricted, false, "Launch server with restricted setting");
+ABSL_FLAG(bool, force_explicit_conversion, false,
+          "Disable realtime conversion in the live IME server.");
 
 namespace mozc {
 namespace {
+
+std::shared_ptr<const config::Config> MaybeForceExplicitConversion(
+    std::shared_ptr<const config::Config> config) {
+  if (!absl::GetFlag(FLAGS_force_explicit_conversion) ||
+      !config->use_realtime_conversion()) {
+    return config;
+  }
+  auto overridden = std::make_shared<config::Config>(*config);
+  overridden->set_use_realtime_conversion(false);
+  return overridden;
+}
 
 bool IsApplicationAlive(const session::Session* session) {
 #ifndef MOZC_DISABLE_SESSION_WATCHDOG
@@ -137,7 +150,8 @@ SessionHandler::SessionHandler(std::unique_ptr<EngineInterface> engine)
   last_create_session_time_ = absl::InfinitePast();
   table_manager_ = std::make_unique<composer::TableManager>();
   request_ = std::make_shared<commands::Request>();
-  config_ = config::ConfigHandler::GetSharedConfig();
+  handler_config_ = config::ConfigHandler::GetSharedConfig();
+  config_ = MaybeForceExplicitConversion(handler_config_);
   key_map_manager_ = std::make_shared<keymap::KeyMapManager>(*config_);
   // Mobile builds currently allow all reload paths by default, whereas
   // ChromeOS configures its allowed dictionary path at the caller site.
@@ -195,14 +209,15 @@ void SessionHandler::UpdateSessions(
   std::shared_ptr<const config::Config> current_config =
       config::ConfigHandler::GetSharedConfig();
 
-  const bool is_config_updated = current_config != config_;
+  const bool is_config_updated = current_config != handler_config_;
   const bool is_key_manager_updated =
       is_config_updated &&
       !keymap::KeyMapManager::IsSameKeyMapManagerApplicable(*config_,
                                                             *current_config);
 
   if (is_config_updated) {
-    config_ = current_config;
+    handler_config_ = current_config;
+    config_ = MaybeForceExplicitConversion(handler_config_);
   }
 
   if (request) {

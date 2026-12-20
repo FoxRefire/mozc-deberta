@@ -169,6 +169,9 @@ class SessionHandler {
   // forgetting to call a setter method). The style guide recommends
   // std::shared_ptr when implementing shared objects.
   std::shared_ptr<const commands::Request> request_;
+  // Original ConfigHandler pointer used to detect config updates.
+  std::shared_ptr<const config::Config> handler_config_;
+  // Session config. The live IME server may override realtime conversion.
   std::shared_ptr<const config::Config> config_;
   std::shared_ptr<keymap::KeyMapManager> key_map_manager_;
 
